@@ -1,0 +1,892 @@
+2026-05-18 08:06:24 - Request received
+POST request processed
+Plant: Plant 1, Daerah: BDG, Tujuan: BLK, Filter: more0, Bulan: April, Tahun: 2025
+Query: 
+    SELECT 
+        v.plant, 
+        v.ukuran, 
+        v.motif, 
+        v.warna, 
+        v.kwalitas,
+        v.no_po_list,
+        v.jml_po, 
+        v.total, 
+        (v.jml_po - v.total) AS outstanding,
+        pd.nama_customer AS customer,
+        pd.daerah
+    FROM (
+        SELECT  
+            a.plant_group AS plant, 
+            a.ukuran, 
+            a.motif, 
+            a.warna, 
+            a.kwalitas,
+            a.no_po_list,
+            IFNULL(a.jml_po, 0) AS jml_po, 
+            IFNULL(b.total, 0) AS total,
+            a.id_po_detail
+        FROM (
+            SELECT 
+                CASE 
+                    WHEN a.plant IN ('Plant 5A', 'Plant 5B', 'Plant 5C') THEN 'Plant 5' 
+                    ELSE a.plant 
+                END AS plant_group, 
+                a.plant, 
+                a.id_barang, 
+                b.id_po_transaksi_detail,
+                a.ukuran, 
+                a.motif, 
+                a.warna, 
+                a.kwalitas,
+                a.id_po_detail,
+                SUM(b.jml_po) AS jml_po, 
+                SUM(b.jml_po_meter) AS jml_po_meter, 
+                IFNULL(GROUP_CONCAT(DISTINCT b.no_po SEPARATOR ' | '), '-') AS no_po_list   
+            FROM tbl_po_transaksi a 
+            LEFT JOIN tbl_po_transaksi_detail b ON a.id_po_transaksi = b.id_po_transaksi
+            LEFT JOIN tbl_po_detail c ON a.id_po_detail = c.id_po_detail
+            WHERE c.bln_po = 'April' AND c.thn_po = '2025'
+            GROUP BY a.plant, a.motif, a.warna, a.kwalitas, a.id_po_detail
+        ) AS a 
+        LEFT JOIN (
+            SELECT 
+                CASE 
+                    WHEN pr.plant IN ('Plant 5A', 'Plant 5B', 'Plant 5C') THEN 'Plant 5' 
+                    ELSE pr.plant 
+                END AS plant_group, 
+                pr.plant, 
+                pr.id_barang, 
+                pr.ukuran, 
+                pr.motif, 
+                CASE
+                    WHEN pr.exp != 0 THEN 'Exp'
+                    ELSE 'Eco'
+                END AS kwalitas,
+                pr.warna, 
+                pr.id_po_detail,
+                SUM(pr.total) AS total, 
+                SUM(pr.total_meter) AS total_meter 
+            FROM tbl_po_realisasi pr
+            LEFT JOIN tbl_po_detail pd ON pr.id_po_detail = pd.id_po_detail
+            WHERE pd.bln_po = 'April' AND pd.thn_po = '2025'
+            GROUP BY pr.plant, pr.motif, pr.warna, pr.exp, pr.id_po_detail
+        ) AS b 
+        ON a.id_barang = b.id_barang 
+        AND a.kwalitas = b.kwalitas 
+        AND a.plant_group = b.plant_group 
+        AND a.id_po_detail = b.id_po_detail
+     WHERE a.plant_group = 'Plant 1'
+        GROUP BY a.plant_group, a.ukuran, a.motif, a.warna, a.kwalitas, a.id_po_detail
+    ) AS v
+    LEFT JOIN tbl_po_detail pd ON v.id_po_detail = pd.id_po_detail
+     AND pd.daerah = 'BDG' AND pd.tujuan_kirim = 'BLK'
+    GROUP BY v.plant, v.ukuran, v.motif, v.warna, v.kwalitas, pd.nama_customer, pd.daerah
+     HAVING (v.jml_po - v.total) > 0
+    ORDER BY v.ukuran, v.motif, v.warna
+    
+Query Error: Unknown column 'pd.tujuan_kirim' in 'ON'
+Total data: 0
+2026-05-18 08:13:04 - Request received
+POST request processed
+Plant: Plant 1, Daerah: BDG, Tujuan: BLK, Filter: more0, Bulan: April, Tahun: 2025
+Query: SELECT 
+    v.plant, 
+    v.ukuran, 
+    v.motif, 
+    v.warna, 
+    v.kwalitas,
+    v.no_po_list,
+    v.jml_po, 
+    v.total, 
+    (v.jml_po - v.total) AS outstanding,
+    pd.nama_customer AS customer,
+    pd.daerah
+FROM (
+    SELECT  
+        a.plant_group AS plant, 
+        a.ukuran, 
+        a.motif, 
+        a.warna, 
+        a.kwalitas,
+        a.no_po_list,
+        IFNULL(a.jml_po, 0) AS jml_po, 
+        IFNULL(b.total, 0) AS total,
+        a.id_po_detail
+    FROM (
+        SELECT 
+            CASE 
+                WHEN a.plant IN ('Plant 5A', 'Plant 5B', 'Plant 5C') THEN 'Plant 5' 
+                ELSE a.plant 
+            END AS plant_group, 
+            a.plant, 
+            a.id_barang, 
+            b.id_po_transaksi_detail,
+            a.ukuran, 
+            a.motif, 
+            a.warna, 
+            a.kwalitas,
+            a.id_po_detail,
+            SUM(b.jml_po) AS jml_po, 
+            SUM(b.jml_po_meter) AS jml_po_meter, 
+            IFNULL(GROUP_CONCAT(DISTINCT b.no_po SEPARATOR ' | '), '-') AS no_po_list   
+        FROM tbl_po_transaksi a 
+        LEFT JOIN tbl_po_transaksi_detail b ON a.id_po_transaksi = b.id_po_transaksi
+        LEFT JOIN tbl_po_detail c ON a.id_po_detail = c.id_po_detail
+        WHERE c.bln_po = 'April' AND c.thn_po = '2025'
+        GROUP BY a.plant, a.motif, a.warna, a.kwalitas, a.id_po_detail
+    ) AS a 
+    LEFT JOIN (
+        SELECT 
+            CASE 
+                WHEN pr.plant IN ('Plant 5A', 'Plant 5B', 'Plant 5C') THEN 'Plant 5' 
+                ELSE pr.plant 
+            END AS plant_group, 
+            pr.plant, 
+            pr.id_barang, 
+            pr.ukuran, 
+            pr.motif, 
+            CASE
+                WHEN pr.exp != 0 THEN 'Exp'
+                ELSE 'Eco'
+            END AS kwalitas,
+            pr.warna, 
+            pr.id_po_detail,
+            SUM(pr.total) AS total, 
+            SUM(pr.total_meter) AS total_meter 
+        FROM tbl_po_realisasi pr
+        LEFT JOIN tbl_po_detail pd ON pr.id_po_detail = pd.id_po_detail
+        WHERE pd.bln_po = 'April' AND pd.thn_po = '2025'
+        GROUP BY pr.plant, pr.motif, pr.warna, pr.exp, pr.id_po_detail
+    ) AS b 
+    ON a.id_barang = b.id_barang 
+    AND a.kwalitas = b.kwalitas 
+    AND a.plant_group = b.plant_group 
+    AND a.id_po_detail = b.id_po_detail
+    WHERE a.plant_group = 'Plant 2'
+    GROUP BY a.plant_group, a.ukuran, a.motif, a.warna, a.kwalitas, a.id_po_detail
+) AS v
+LEFT JOIN tbl_po_detail pd ON v.id_po_detail = pd.id_po_detail
+GROUP BY v.plant, v.ukuran, v.motif, v.warna, v.kwalitas, pd.nama_customer, pd.daerah
+HAVING (v.jml_po - v.total) >= 0
+ORDER BY v.ukuran, v.motif, v.warna WHERE a.plant_group = 'Plant 1'
+        GROUP BY a.plant_group, a.ukuran, a.motif, a.warna, a.kwalitas, a.id_po_detail
+    ) AS v
+    LEFT JOIN tbl_po_detail pd ON v.id_po_detail = pd.id_po_detail
+     AND pd.daerah = 'BDG' AND pd.tujuan_kirim = 'BLK'
+    GROUP BY v.plant, v.ukuran, v.motif, v.warna, v.kwalitas, pd.nama_customer, pd.daerah
+     HAVING (v.jml_po - v.total) > 0
+    ORDER BY v.ukuran, v.motif, v.warna
+    
+Query Error: You have an error in your SQL syntax; check the manual that corresponds to your MariaDB server version for the right syntax to use near 'WHERE a.plant_group = 'Plant 1'
+        GROUP BY a.plant_group, a.ukuran, a....' at line 80
+Total data: 0
+2026-05-18 08:13:19 - Request received
+POST request processed
+Plant: Plant 1, Daerah: BDG, Tujuan: BLK, Filter: more0, Bulan: April, Tahun: 2026
+Query: SELECT 
+    v.plant, 
+    v.ukuran, 
+    v.motif, 
+    v.warna, 
+    v.kwalitas,
+    v.no_po_list,
+    v.jml_po, 
+    v.total, 
+    (v.jml_po - v.total) AS outstanding,
+    pd.nama_customer AS customer,
+    pd.daerah
+FROM (
+    SELECT  
+        a.plant_group AS plant, 
+        a.ukuran, 
+        a.motif, 
+        a.warna, 
+        a.kwalitas,
+        a.no_po_list,
+        IFNULL(a.jml_po, 0) AS jml_po, 
+        IFNULL(b.total, 0) AS total,
+        a.id_po_detail
+    FROM (
+        SELECT 
+            CASE 
+                WHEN a.plant IN ('Plant 5A', 'Plant 5B', 'Plant 5C') THEN 'Plant 5' 
+                ELSE a.plant 
+            END AS plant_group, 
+            a.plant, 
+            a.id_barang, 
+            b.id_po_transaksi_detail,
+            a.ukuran, 
+            a.motif, 
+            a.warna, 
+            a.kwalitas,
+            a.id_po_detail,
+            SUM(b.jml_po) AS jml_po, 
+            SUM(b.jml_po_meter) AS jml_po_meter, 
+            IFNULL(GROUP_CONCAT(DISTINCT b.no_po SEPARATOR ' | '), '-') AS no_po_list   
+        FROM tbl_po_transaksi a 
+        LEFT JOIN tbl_po_transaksi_detail b ON a.id_po_transaksi = b.id_po_transaksi
+        LEFT JOIN tbl_po_detail c ON a.id_po_detail = c.id_po_detail
+        WHERE c.bln_po = 'April' AND c.thn_po = '2026'
+        GROUP BY a.plant, a.motif, a.warna, a.kwalitas, a.id_po_detail
+    ) AS a 
+    LEFT JOIN (
+        SELECT 
+            CASE 
+                WHEN pr.plant IN ('Plant 5A', 'Plant 5B', 'Plant 5C') THEN 'Plant 5' 
+                ELSE pr.plant 
+            END AS plant_group, 
+            pr.plant, 
+            pr.id_barang, 
+            pr.ukuran, 
+            pr.motif, 
+            CASE
+                WHEN pr.exp != 0 THEN 'Exp'
+                ELSE 'Eco'
+            END AS kwalitas,
+            pr.warna, 
+            pr.id_po_detail,
+            SUM(pr.total) AS total, 
+            SUM(pr.total_meter) AS total_meter 
+        FROM tbl_po_realisasi pr
+        LEFT JOIN tbl_po_detail pd ON pr.id_po_detail = pd.id_po_detail
+        WHERE pd.bln_po = 'April' AND pd.thn_po = '2026'
+        GROUP BY pr.plant, pr.motif, pr.warna, pr.exp, pr.id_po_detail
+    ) AS b 
+    ON a.id_barang = b.id_barang 
+    AND a.kwalitas = b.kwalitas 
+    AND a.plant_group = b.plant_group 
+    AND a.id_po_detail = b.id_po_detail
+    WHERE a.plant_group = 'Plant 2'
+    GROUP BY a.plant_group, a.ukuran, a.motif, a.warna, a.kwalitas, a.id_po_detail
+) AS v
+LEFT JOIN tbl_po_detail pd ON v.id_po_detail = pd.id_po_detail
+GROUP BY v.plant, v.ukuran, v.motif, v.warna, v.kwalitas, pd.nama_customer, pd.daerah
+HAVING (v.jml_po - v.total) >= 0
+ORDER BY v.ukuran, v.motif, v.warna WHERE a.plant_group = 'Plant 1'
+        GROUP BY a.plant_group, a.ukuran, a.motif, a.warna, a.kwalitas, a.id_po_detail
+    ) AS v
+    LEFT JOIN tbl_po_detail pd ON v.id_po_detail = pd.id_po_detail
+     AND pd.daerah = 'BDG' AND pd.tujuan_kirim = 'BLK'
+    GROUP BY v.plant, v.ukuran, v.motif, v.warna, v.kwalitas, pd.nama_customer, pd.daerah
+     HAVING (v.jml_po - v.total) > 0
+    ORDER BY v.ukuran, v.motif, v.warna
+    
+Query Error: You have an error in your SQL syntax; check the manual that corresponds to your MariaDB server version for the right syntax to use near 'WHERE a.plant_group = 'Plant 1'
+        GROUP BY a.plant_group, a.ukuran, a....' at line 80
+Total data: 0
+2026-05-18 08:13:30 - Request received
+POST request processed
+Plant: Plant 2, Daerah: BDG, Tujuan: BLK, Filter: more0, Bulan: April, Tahun: 2026
+Query: SELECT 
+    v.plant, 
+    v.ukuran, 
+    v.motif, 
+    v.warna, 
+    v.kwalitas,
+    v.no_po_list,
+    v.jml_po, 
+    v.total, 
+    (v.jml_po - v.total) AS outstanding,
+    pd.nama_customer AS customer,
+    pd.daerah
+FROM (
+    SELECT  
+        a.plant_group AS plant, 
+        a.ukuran, 
+        a.motif, 
+        a.warna, 
+        a.kwalitas,
+        a.no_po_list,
+        IFNULL(a.jml_po, 0) AS jml_po, 
+        IFNULL(b.total, 0) AS total,
+        a.id_po_detail
+    FROM (
+        SELECT 
+            CASE 
+                WHEN a.plant IN ('Plant 5A', 'Plant 5B', 'Plant 5C') THEN 'Plant 5' 
+                ELSE a.plant 
+            END AS plant_group, 
+            a.plant, 
+            a.id_barang, 
+            b.id_po_transaksi_detail,
+            a.ukuran, 
+            a.motif, 
+            a.warna, 
+            a.kwalitas,
+            a.id_po_detail,
+            SUM(b.jml_po) AS jml_po, 
+            SUM(b.jml_po_meter) AS jml_po_meter, 
+            IFNULL(GROUP_CONCAT(DISTINCT b.no_po SEPARATOR ' | '), '-') AS no_po_list   
+        FROM tbl_po_transaksi a 
+        LEFT JOIN tbl_po_transaksi_detail b ON a.id_po_transaksi = b.id_po_transaksi
+        LEFT JOIN tbl_po_detail c ON a.id_po_detail = c.id_po_detail
+        WHERE c.bln_po = 'April' AND c.thn_po = '2026'
+        GROUP BY a.plant, a.motif, a.warna, a.kwalitas, a.id_po_detail
+    ) AS a 
+    LEFT JOIN (
+        SELECT 
+            CASE 
+                WHEN pr.plant IN ('Plant 5A', 'Plant 5B', 'Plant 5C') THEN 'Plant 5' 
+                ELSE pr.plant 
+            END AS plant_group, 
+            pr.plant, 
+            pr.id_barang, 
+            pr.ukuran, 
+            pr.motif, 
+            CASE
+                WHEN pr.exp != 0 THEN 'Exp'
+                ELSE 'Eco'
+            END AS kwalitas,
+            pr.warna, 
+            pr.id_po_detail,
+            SUM(pr.total) AS total, 
+            SUM(pr.total_meter) AS total_meter 
+        FROM tbl_po_realisasi pr
+        LEFT JOIN tbl_po_detail pd ON pr.id_po_detail = pd.id_po_detail
+        WHERE pd.bln_po = 'April' AND pd.thn_po = '2026'
+        GROUP BY pr.plant, pr.motif, pr.warna, pr.exp, pr.id_po_detail
+    ) AS b 
+    ON a.id_barang = b.id_barang 
+    AND a.kwalitas = b.kwalitas 
+    AND a.plant_group = b.plant_group 
+    AND a.id_po_detail = b.id_po_detail
+    WHERE a.plant_group = 'Plant 2'
+    GROUP BY a.plant_group, a.ukuran, a.motif, a.warna, a.kwalitas, a.id_po_detail
+) AS v
+LEFT JOIN tbl_po_detail pd ON v.id_po_detail = pd.id_po_detail
+GROUP BY v.plant, v.ukuran, v.motif, v.warna, v.kwalitas, pd.nama_customer, pd.daerah
+HAVING (v.jml_po - v.total) >= 0
+ORDER BY v.ukuran, v.motif, v.warna WHERE a.plant_group = 'Plant 2'
+        GROUP BY a.plant_group, a.ukuran, a.motif, a.warna, a.kwalitas, a.id_po_detail
+    ) AS v
+    LEFT JOIN tbl_po_detail pd ON v.id_po_detail = pd.id_po_detail
+     AND pd.daerah = 'BDG' AND pd.tujuan_kirim = 'BLK'
+    GROUP BY v.plant, v.ukuran, v.motif, v.warna, v.kwalitas, pd.nama_customer, pd.daerah
+     HAVING (v.jml_po - v.total) > 0
+    ORDER BY v.ukuran, v.motif, v.warna
+    
+Query Error: You have an error in your SQL syntax; check the manual that corresponds to your MariaDB server version for the right syntax to use near 'WHERE a.plant_group = 'Plant 2'
+        GROUP BY a.plant_group, a.ukuran, a....' at line 80
+Total data: 0
+2026-05-18 08:16:09 - Request received
+POST request processed
+Plant: Plant 2, Daerah: BDG, Tujuan: BLK, Filter: more0, Bulan: April, Tahun: 2026
+Query: 
+    SELECT 
+        v.plant, 
+        v.ukuran, 
+        v.motif, 
+        v.warna, 
+        v.kwalitas,
+        v.no_po_list,
+        v.jml_po, 
+        v.total, 
+        (v.jml_po - v.total) AS outstanding,
+        pd.nama_customer AS customer,
+        pd.daerah
+    FROM (
+        SELECT  
+            a.plant_group AS plant, 
+            a.ukuran, 
+            a.motif, 
+            a.warna, 
+            a.kwalitas,
+            a.no_po_list,
+            IFNULL(a.jml_po, 0) AS jml_po, 
+            IFNULL(b.total, 0) AS total,
+            a.id_po_detail
+        FROM (
+            SELECT 
+                CASE 
+                    WHEN a.plant IN ('Plant 5A', 'Plant 5B', 'Plant 5C') THEN 'Plant 5' 
+                    ELSE a.plant 
+                END AS plant_group, 
+                a.plant, 
+                a.id_barang, 
+                a.ukuran, 
+                a.motif, 
+                a.warna, 
+                a.kwalitas,
+                a.id_po_detail,
+                SUM(b.jml_po) AS jml_po, 
+                SUM(b.jml_po_meter) AS jml_po_meter, 
+                IFNULL(GROUP_CONCAT(DISTINCT b.no_po SEPARATOR ' | '), '-') AS no_po_list   
+            FROM tbl_po_transaksi a 
+            LEFT JOIN tbl_po_transaksi_detail b ON a.id_po_transaksi = b.id_po_transaksi
+            LEFT JOIN tbl_po_detail c ON a.id_po_detail = c.id_po_detail
+            WHERE c.bln_po = 'April' AND c.thn_po = '2026'
+            GROUP BY a.plant, a.motif, a.warna, a.kwalitas, a.id_po_detail
+        ) AS a 
+        LEFT JOIN (
+            SELECT 
+                CASE 
+                    WHEN pr.plant IN ('Plant 5A', 'Plant 5B', 'Plant 5C') THEN 'Plant 5' 
+                    ELSE pr.plant 
+                END AS plant_group, 
+                pr.plant, 
+                pr.id_barang, 
+                pr.ukuran, 
+                pr.motif, 
+                CASE
+                    WHEN pr.exp != 0 THEN 'Exp'
+                    ELSE 'Eco'
+                END AS kwalitas,
+                pr.warna, 
+                pr.id_po_detail,
+                SUM(pr.total) AS total, 
+                SUM(pr.total_meter) AS total_meter 
+            FROM tbl_po_realisasi pr
+            LEFT JOIN tbl_po_detail pd2 ON pr.id_po_detail = pd2.id_po_detail
+            WHERE pd2.bln_po = 'April' AND pd2.thn_po = '2026'
+            GROUP BY pr.plant, pr.motif, pr.warna, pr.exp, pr.id_po_detail
+        ) AS b 
+        ON a.id_barang = b.id_barang 
+        AND a.kwalitas = b.kwalitas 
+        AND a.plant_group = b.plant_group 
+        AND a.id_po_detail = b.id_po_detail
+     WHERE a.plant_group = 'Plant 2'
+        GROUP BY a.plant_group, a.ukuran, a.motif, a.warna, a.kwalitas, a.id_po_detail
+    ) AS v
+    LEFT JOIN tbl_po_detail pd ON v.id_po_detail = pd.id_po_detail
+    WHERE 1=1
+     AND pd.daerah = 'BDG'
+    GROUP BY v.plant, v.ukuran, v.motif, v.warna, v.kwalitas, pd.nama_customer, pd.daerah
+     HAVING (v.jml_po - v.total) > 0
+    ORDER BY v.ukuran, v.motif, v.warna
+    
+Total data: 0
+2026-05-18 08:16:43 - Request received
+POST request processed
+Plant: Plant 1, Daerah: BDG, Tujuan: BLK, Filter: all, Bulan: April, Tahun: 2026
+Query: 
+    SELECT 
+        v.plant, 
+        v.ukuran, 
+        v.motif, 
+        v.warna, 
+        v.kwalitas,
+        v.no_po_list,
+        v.jml_po, 
+        v.total, 
+        (v.jml_po - v.total) AS outstanding,
+        pd.nama_customer AS customer,
+        pd.daerah
+    FROM (
+        SELECT  
+            a.plant_group AS plant, 
+            a.ukuran, 
+            a.motif, 
+            a.warna, 
+            a.kwalitas,
+            a.no_po_list,
+            IFNULL(a.jml_po, 0) AS jml_po, 
+            IFNULL(b.total, 0) AS total,
+            a.id_po_detail
+        FROM (
+            SELECT 
+                CASE 
+                    WHEN a.plant IN ('Plant 5A', 'Plant 5B', 'Plant 5C') THEN 'Plant 5' 
+                    ELSE a.plant 
+                END AS plant_group, 
+                a.plant, 
+                a.id_barang, 
+                a.ukuran, 
+                a.motif, 
+                a.warna, 
+                a.kwalitas,
+                a.id_po_detail,
+                SUM(b.jml_po) AS jml_po, 
+                SUM(b.jml_po_meter) AS jml_po_meter, 
+                IFNULL(GROUP_CONCAT(DISTINCT b.no_po SEPARATOR ' | '), '-') AS no_po_list   
+            FROM tbl_po_transaksi a 
+            LEFT JOIN tbl_po_transaksi_detail b ON a.id_po_transaksi = b.id_po_transaksi
+            LEFT JOIN tbl_po_detail c ON a.id_po_detail = c.id_po_detail
+            WHERE c.bln_po = 'April' AND c.thn_po = '2026'
+            GROUP BY a.plant, a.motif, a.warna, a.kwalitas, a.id_po_detail
+        ) AS a 
+        LEFT JOIN (
+            SELECT 
+                CASE 
+                    WHEN pr.plant IN ('Plant 5A', 'Plant 5B', 'Plant 5C') THEN 'Plant 5' 
+                    ELSE pr.plant 
+                END AS plant_group, 
+                pr.plant, 
+                pr.id_barang, 
+                pr.ukuran, 
+                pr.motif, 
+                CASE
+                    WHEN pr.exp != 0 THEN 'Exp'
+                    ELSE 'Eco'
+                END AS kwalitas,
+                pr.warna, 
+                pr.id_po_detail,
+                SUM(pr.total) AS total, 
+                SUM(pr.total_meter) AS total_meter 
+            FROM tbl_po_realisasi pr
+            LEFT JOIN tbl_po_detail pd2 ON pr.id_po_detail = pd2.id_po_detail
+            WHERE pd2.bln_po = 'April' AND pd2.thn_po = '2026'
+            GROUP BY pr.plant, pr.motif, pr.warna, pr.exp, pr.id_po_detail
+        ) AS b 
+        ON a.id_barang = b.id_barang 
+        AND a.kwalitas = b.kwalitas 
+        AND a.plant_group = b.plant_group 
+        AND a.id_po_detail = b.id_po_detail
+     WHERE a.plant_group = 'Plant 1'
+        GROUP BY a.plant_group, a.ukuran, a.motif, a.warna, a.kwalitas, a.id_po_detail
+    ) AS v
+    LEFT JOIN tbl_po_detail pd ON v.id_po_detail = pd.id_po_detail
+    WHERE 1=1
+     AND pd.daerah = 'BDG'
+    GROUP BY v.plant, v.ukuran, v.motif, v.warna, v.kwalitas, pd.nama_customer, pd.daerah
+     HAVING (v.jml_po - v.total) >= 0
+    ORDER BY v.ukuran, v.motif, v.warna
+    
+Total data: 22
+2026-05-18 08:17:06 - Request received
+POST request processed
+Plant: Plant 1, Daerah: BDG, Tujuan: all, Filter: all, Bulan: April, Tahun: 2026
+Query: 
+    SELECT 
+        v.plant, 
+        v.ukuran, 
+        v.motif, 
+        v.warna, 
+        v.kwalitas,
+        v.no_po_list,
+        v.jml_po, 
+        v.total, 
+        (v.jml_po - v.total) AS outstanding,
+        pd.nama_customer AS customer,
+        pd.daerah
+    FROM (
+        SELECT  
+            a.plant_group AS plant, 
+            a.ukuran, 
+            a.motif, 
+            a.warna, 
+            a.kwalitas,
+            a.no_po_list,
+            IFNULL(a.jml_po, 0) AS jml_po, 
+            IFNULL(b.total, 0) AS total,
+            a.id_po_detail
+        FROM (
+            SELECT 
+                CASE 
+                    WHEN a.plant IN ('Plant 5A', 'Plant 5B', 'Plant 5C') THEN 'Plant 5' 
+                    ELSE a.plant 
+                END AS plant_group, 
+                a.plant, 
+                a.id_barang, 
+                a.ukuran, 
+                a.motif, 
+                a.warna, 
+                a.kwalitas,
+                a.id_po_detail,
+                SUM(b.jml_po) AS jml_po, 
+                SUM(b.jml_po_meter) AS jml_po_meter, 
+                IFNULL(GROUP_CONCAT(DISTINCT b.no_po SEPARATOR ' | '), '-') AS no_po_list   
+            FROM tbl_po_transaksi a 
+            LEFT JOIN tbl_po_transaksi_detail b ON a.id_po_transaksi = b.id_po_transaksi
+            LEFT JOIN tbl_po_detail c ON a.id_po_detail = c.id_po_detail
+            WHERE c.bln_po = 'April' AND c.thn_po = '2026'
+            GROUP BY a.plant, a.motif, a.warna, a.kwalitas, a.id_po_detail
+        ) AS a 
+        LEFT JOIN (
+            SELECT 
+                CASE 
+                    WHEN pr.plant IN ('Plant 5A', 'Plant 5B', 'Plant 5C') THEN 'Plant 5' 
+                    ELSE pr.plant 
+                END AS plant_group, 
+                pr.plant, 
+                pr.id_barang, 
+                pr.ukuran, 
+                pr.motif, 
+                CASE
+                    WHEN pr.exp != 0 THEN 'Exp'
+                    ELSE 'Eco'
+                END AS kwalitas,
+                pr.warna, 
+                pr.id_po_detail,
+                SUM(pr.total) AS total, 
+                SUM(pr.total_meter) AS total_meter 
+            FROM tbl_po_realisasi pr
+            LEFT JOIN tbl_po_detail pd2 ON pr.id_po_detail = pd2.id_po_detail
+            WHERE pd2.bln_po = 'April' AND pd2.thn_po = '2026'
+            GROUP BY pr.plant, pr.motif, pr.warna, pr.exp, pr.id_po_detail
+        ) AS b 
+        ON a.id_barang = b.id_barang 
+        AND a.kwalitas = b.kwalitas 
+        AND a.plant_group = b.plant_group 
+        AND a.id_po_detail = b.id_po_detail
+     WHERE a.plant_group = 'Plant 1'
+        GROUP BY a.plant_group, a.ukuran, a.motif, a.warna, a.kwalitas, a.id_po_detail
+    ) AS v
+    LEFT JOIN tbl_po_detail pd ON v.id_po_detail = pd.id_po_detail
+    WHERE 1=1
+     AND pd.daerah = 'BDG'
+    GROUP BY v.plant, v.ukuran, v.motif, v.warna, v.kwalitas, pd.nama_customer, pd.daerah
+     HAVING (v.jml_po - v.total) >= 0
+    ORDER BY v.ukuran, v.motif, v.warna
+    
+Total data: 22
+2026-05-18 08:18:22 - Request received
+POST request processed
+Plant: Plant 1, Daerah: BPP, Tujuan: all, Filter: all, Bulan: April, Tahun: 2026
+Query: 
+    SELECT 
+        v.plant, 
+        v.ukuran, 
+        v.motif, 
+        v.warna, 
+        v.kwalitas,
+        v.no_po_list,
+        v.jml_po, 
+        v.total, 
+        (v.jml_po - v.total) AS outstanding,
+        pd.nama_customer AS customer,
+        pd.daerah
+    FROM (
+        SELECT  
+            a.plant_group AS plant, 
+            a.ukuran, 
+            a.motif, 
+            a.warna, 
+            a.kwalitas,
+            a.no_po_list,
+            IFNULL(a.jml_po, 0) AS jml_po, 
+            IFNULL(b.total, 0) AS total,
+            a.id_po_detail
+        FROM (
+            SELECT 
+                CASE 
+                    WHEN a.plant IN ('Plant 5A', 'Plant 5B', 'Plant 5C') THEN 'Plant 5' 
+                    ELSE a.plant 
+                END AS plant_group, 
+                a.plant, 
+                a.id_barang, 
+                a.ukuran, 
+                a.motif, 
+                a.warna, 
+                a.kwalitas,
+                a.id_po_detail,
+                SUM(b.jml_po) AS jml_po, 
+                SUM(b.jml_po_meter) AS jml_po_meter, 
+                IFNULL(GROUP_CONCAT(DISTINCT b.no_po SEPARATOR ' | '), '-') AS no_po_list   
+            FROM tbl_po_transaksi a 
+            LEFT JOIN tbl_po_transaksi_detail b ON a.id_po_transaksi = b.id_po_transaksi
+            LEFT JOIN tbl_po_detail c ON a.id_po_detail = c.id_po_detail
+            WHERE c.bln_po = 'April' AND c.thn_po = '2026'
+            GROUP BY a.plant, a.motif, a.warna, a.kwalitas, a.id_po_detail
+        ) AS a 
+        LEFT JOIN (
+            SELECT 
+                CASE 
+                    WHEN pr.plant IN ('Plant 5A', 'Plant 5B', 'Plant 5C') THEN 'Plant 5' 
+                    ELSE pr.plant 
+                END AS plant_group, 
+                pr.plant, 
+                pr.id_barang, 
+                pr.ukuran, 
+                pr.motif, 
+                CASE
+                    WHEN pr.exp != 0 THEN 'Exp'
+                    ELSE 'Eco'
+                END AS kwalitas,
+                pr.warna, 
+                pr.id_po_detail,
+                SUM(pr.total) AS total, 
+                SUM(pr.total_meter) AS total_meter 
+            FROM tbl_po_realisasi pr
+            LEFT JOIN tbl_po_detail pd2 ON pr.id_po_detail = pd2.id_po_detail
+            WHERE pd2.bln_po = 'April' AND pd2.thn_po = '2026'
+            GROUP BY pr.plant, pr.motif, pr.warna, pr.exp, pr.id_po_detail
+        ) AS b 
+        ON a.id_barang = b.id_barang 
+        AND a.kwalitas = b.kwalitas 
+        AND a.plant_group = b.plant_group 
+        AND a.id_po_detail = b.id_po_detail
+     WHERE a.plant_group = 'Plant 1'
+        GROUP BY a.plant_group, a.ukuran, a.motif, a.warna, a.kwalitas, a.id_po_detail
+    ) AS v
+    LEFT JOIN tbl_po_detail pd ON v.id_po_detail = pd.id_po_detail
+    WHERE 1=1
+     AND pd.daerah = 'BPP'
+    GROUP BY v.plant, v.ukuran, v.motif, v.warna, v.kwalitas, pd.nama_customer, pd.daerah
+     HAVING (v.jml_po - v.total) >= 0
+    ORDER BY v.ukuran, v.motif, v.warna
+    
+Total data: 18
+2026-05-19 01:43:33 - Request received
+POST request processed
+Plant: Plant 1, Daerah: AMB, Tujuan: GUDANG, Filter: more0, Bulan: , Tahun: 
+Query: 
+    SELECT 
+        v.plant, 
+        v.ukuran, 
+        v.motif, 
+        v.warna, 
+        v.kwalitas,
+        v.no_po_list,
+        v.jml_po, 
+        v.total, 
+        (v.jml_po - v.total) AS outstanding,
+        pd.nama_customer AS customer,
+        pd.daerah
+    FROM (
+        SELECT  
+            a.plant_group AS plant, 
+            a.ukuran, 
+            a.motif, 
+            a.warna, 
+            a.kwalitas,
+            a.no_po_list,
+            IFNULL(a.jml_po, 0) AS jml_po, 
+            IFNULL(b.total, 0) AS total,
+            a.id_po_detail
+        FROM (
+            SELECT 
+                CASE 
+                    WHEN a.plant IN ('Plant 5A', 'Plant 5B', 'Plant 5C') THEN 'Plant 5' 
+                    ELSE a.plant 
+                END AS plant_group, 
+                a.plant, 
+                a.id_barang, 
+                a.ukuran, 
+                a.motif, 
+                a.warna, 
+                a.kwalitas,
+                a.id_po_detail,
+                SUM(b.jml_po) AS jml_po, 
+                SUM(b.jml_po_meter) AS jml_po_meter, 
+                IFNULL(GROUP_CONCAT(DISTINCT b.no_po SEPARATOR ' | '), '-') AS no_po_list   
+            FROM tbl_po_transaksi a 
+            LEFT JOIN tbl_po_transaksi_detail b ON a.id_po_transaksi = b.id_po_transaksi
+            LEFT JOIN tbl_po_detail c ON a.id_po_detail = c.id_po_detail
+            WHERE c.bln_po = 'Mei' AND c.thn_po = '2026'
+            GROUP BY a.plant, a.motif, a.warna, a.kwalitas, a.id_po_detail
+        ) AS a 
+        LEFT JOIN (
+            SELECT 
+                CASE 
+                    WHEN pr.plant IN ('Plant 5A', 'Plant 5B', 'Plant 5C') THEN 'Plant 5' 
+                    ELSE pr.plant 
+                END AS plant_group, 
+                pr.plant, 
+                pr.id_barang, 
+                pr.ukuran, 
+                pr.motif, 
+                CASE
+                    WHEN pr.exp != 0 THEN 'Exp'
+                    ELSE 'Eco'
+                END AS kwalitas,
+                pr.warna, 
+                pr.id_po_detail,
+                SUM(pr.total) AS total, 
+                SUM(pr.total_meter) AS total_meter 
+            FROM tbl_po_realisasi pr
+            LEFT JOIN tbl_po_detail pd2 ON pr.id_po_detail = pd2.id_po_detail
+            WHERE pd2.bln_po = 'Mei' AND pd2.thn_po = '2026'
+            GROUP BY pr.plant, pr.motif, pr.warna, pr.exp, pr.id_po_detail
+        ) AS b 
+        ON a.id_barang = b.id_barang 
+        AND a.kwalitas = b.kwalitas 
+        AND a.plant_group = b.plant_group 
+        AND a.id_po_detail = b.id_po_detail
+     WHERE a.plant_group = 'Plant 1'
+        GROUP BY a.plant_group, a.ukuran, a.motif, a.warna, a.kwalitas, a.id_po_detail
+    ) AS v
+    LEFT JOIN tbl_po_detail pd ON v.id_po_detail = pd.id_po_detail
+    WHERE 1=1
+     AND pd.daerah = 'AMB'
+    GROUP BY v.plant, v.ukuran, v.motif, v.warna, v.kwalitas, pd.nama_customer, pd.daerah
+     HAVING (v.jml_po - v.total) > 0
+    ORDER BY v.ukuran, v.motif, v.warna
+    
+Total data: 0
+2026-05-19 10:35:48 - Request received
+POST request processed
+Plant: all, Daerah: BDG, Tujuan: BLK, Filter: all, Bulan: April, Tahun: 2026
+Query: 
+    SELECT 
+        v.plant, 
+        v.ukuran, 
+        v.motif, 
+        v.warna, 
+        v.kwalitas,
+        v.no_po_list,
+        v.jml_po, 
+        v.total, 
+        (v.jml_po - v.total) AS outstanding,
+        pd.nama_customer AS customer,
+        pd.daerah
+    FROM (
+        SELECT  
+            a.plant_group AS plant, 
+            a.ukuran, 
+            a.motif, 
+            a.warna, 
+            a.kwalitas,
+            a.no_po_list,
+            IFNULL(a.jml_po, 0) AS jml_po, 
+            IFNULL(b.total, 0) AS total,
+            a.id_po_detail
+        FROM (
+            SELECT 
+                CASE 
+                    WHEN a.plant IN ('Plant 5A', 'Plant 5B', 'Plant 5C') THEN 'Plant 5' 
+                    ELSE a.plant 
+                END AS plant_group, 
+                a.plant, 
+                a.id_barang, 
+                a.ukuran, 
+                a.motif, 
+                a.warna, 
+                a.kwalitas,
+                a.id_po_detail,
+                SUM(b.jml_po) AS jml_po, 
+                SUM(b.jml_po_meter) AS jml_po_meter, 
+                IFNULL(GROUP_CONCAT(DISTINCT b.no_po SEPARATOR ' | '), '-') AS no_po_list   
+            FROM tbl_po_transaksi a 
+            LEFT JOIN tbl_po_transaksi_detail b ON a.id_po_transaksi = b.id_po_transaksi
+            LEFT JOIN tbl_po_detail c ON a.id_po_detail = c.id_po_detail
+            WHERE c.bln_po = 'April' AND c.thn_po = '2026'
+            GROUP BY a.plant, a.motif, a.warna, a.kwalitas, a.id_po_detail
+        ) AS a 
+        LEFT JOIN (
+            SELECT 
+                CASE 
+                    WHEN pr.plant IN ('Plant 5A', 'Plant 5B', 'Plant 5C') THEN 'Plant 5' 
+                    ELSE pr.plant 
+                END AS plant_group, 
+                pr.plant, 
+                pr.id_barang, 
+                pr.ukuran, 
+                pr.motif, 
+                CASE
+                    WHEN pr.exp != 0 THEN 'Exp'
+                    ELSE 'Eco'
+                END AS kwalitas,
+                pr.warna, 
+                pr.id_po_detail,
+                SUM(pr.total) AS total, 
+                SUM(pr.total_meter) AS total_meter 
+            FROM tbl_po_realisasi pr
+            LEFT JOIN tbl_po_detail pd2 ON pr.id_po_detail = pd2.id_po_detail
+            WHERE pd2.bln_po = 'April' AND pd2.thn_po = '2026'
+            GROUP BY pr.plant, pr.motif, pr.warna, pr.exp, pr.id_po_detail
+        ) AS b 
+        ON a.id_barang = b.id_barang 
+        AND a.kwalitas = b.kwalitas 
+        AND a.plant_group = b.plant_group 
+        AND a.id_po_detail = b.id_po_detail
+     WHERE 1=1
+        GROUP BY a.plant_group, a.ukuran, a.motif, a.warna, a.kwalitas, a.id_po_detail
+    ) AS v
+    LEFT JOIN tbl_po_detail pd ON v.id_po_detail = pd.id_po_detail
+    WHERE 1=1
+     AND pd.daerah = 'BDG'
+    GROUP BY v.plant, v.ukuran, v.motif, v.warna, v.kwalitas, pd.nama_customer, pd.daerah
+     HAVING (v.jml_po - v.total) >= 0
+    ORDER BY v.ukuran, v.motif, v.warna
+    
+Total data: 94

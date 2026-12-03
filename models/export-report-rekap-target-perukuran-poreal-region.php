@@ -1,0 +1,711 @@
+<?php
+require_once "../Classes/PHPExcel.php";
+include "../config.php";
+include "../fungsi.php";
+
+$bln    = isset($_GET['bln']) ? $_GET['bln'] : '';
+$thn    = isset($_GET['thn']) ? $_GET['thn'] : date('Y');
+$satuan = isset($_GET['satuan']) ? $_GET['satuan'] : 'Dus';
+
+// terima string koma -> jadikan array
+$region = isset($_GET['region']) && $_GET['region'] !== '' ? explode(',', $_GET['region']) : [];
+$daerah = isset($_GET['daerah']) && $_GET['daerah'] !== '' ? explode(',', $_GET['daerah']) : [];
+$brand  = isset($_GET['brand'])  && $_GET['brand']  !== '' ? explode(',', $_GET['brand'])  : [];
+
+// kumpulkan kondisi region + daerah ke satu array
+$conds = [];
+if (!in_array('all', $region) && !empty($region)) {
+    $regionQuery = array_map(function($v) use ($con){
+        return "'" . mysqli_real_escape_string($con, $v) . "'";
+    }, $region);
+    $conds[] = "c.kode_region IN (" . implode(",", $regionQuery) . ")";
+}
+
+if (!in_array('all', $daerah) && !empty($daerah)) {
+    $daerahQuery = array_map(function($v) use ($con){
+        return "'" . mysqli_real_escape_string($con, $v) . "'";
+    }, $daerah);
+    $conds[] = "c.kode_cabang IN (" . implode(",", $daerahQuery) . ")";
+}
+
+$whereRegionDaerah = !empty($conds) ? " WHERE " . implode(" AND ", $conds) . " " : "";
+
+$brandQuery = $brand;
+if (in_array('all', $brandQuery) || empty($brandQuery)) {
+    $whereBrandB = "";
+    $whereBrandC = "";
+} else {
+    $brandQuery = array_map(function($v) use ($con){
+        return "'" . mysqli_real_escape_string($con, $v) . "'";
+    }, $brandQuery);
+
+    $brandIn = implode(",", $brandQuery);
+
+    $whereBrandB = " AND b.kategori IN ($brandIn) ";
+    $whereBrandC = " AND c.kategori IN ($brandIn) ";
+}
+
+if ($satuan == 'Dus') {
+    $sqlSatuan = "b.total";
+    $sqlSatuan2 = "b.jml_po";
+} else {
+    $sqlSatuan = "b.total_meter";
+    $sqlSatuan2 = "b.jml_po_meter";
+}
+
+// Konversi bulan ke angka
+$bulan_konversi = array_search($bln, [
+    1 => 'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
+    'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'
+]);
+$bln_angka = $bulan_konversi ?: 0;
+
+// Ambil cabang
+$cabang = [];
+$q_cabang = mysqli_query($con, "SELECT DISTINCT c.kode_cabang, c.nama_cabang 
+    FROM tbl_po_detail a 
+    LEFT JOIN tbl_cabang c ON a.daerah = c.kode_cabang 
+    $whereRegionDaerah 
+    AND a.tujuan = 'GUDANG' 
+    AND a.bln_po = '$bln' AND a.thn_po = '$thn'");
+while($r = mysqli_fetch_assoc($q_cabang)) {
+    $cabang[] = $r;
+}
+
+$cabang_blk = [];
+$q_cabang_blk = mysqli_query($con, "SELECT DISTINCT c.kode_cabang, c.nama_cabang 
+    FROM tbl_po_detail a 
+    LEFT JOIN tbl_cabang c ON a.daerah = c.kode_cabang 
+    $whereRegionDaerah 
+    AND a.tujuan = 'BLK' 
+    AND a.bln_po = '$bln' AND a.thn_po = '$thn'");
+while($rr = mysqli_fetch_assoc($q_cabang_blk)) {
+    $cabang_blk[] = $rr;
+}
+
+$cabang_all = [];
+$q_cabang_all = mysqli_query($con, "SELECT kode_cabang, nama_cabang FROM (
+    SELECT DISTINCT c.kode_cabang, c.nama_cabang 
+    FROM tbl_po_detail a 
+    LEFT JOIN tbl_cabang c ON a.daerah = c.kode_cabang 
+    $whereRegionDaerah 
+    AND a.tujuan = 'GUDANG' 
+    AND a.bln_po = '$bln' AND a.thn_po = '$thn'
+
+    UNION ALL
+
+    SELECT DISTINCT c.kode_cabang, c.nama_cabang 
+    FROM tbl_po_detail a 
+    LEFT JOIN tbl_cabang c ON a.daerah = c.kode_cabang 
+    $whereRegionDaerah 
+    AND a.tujuan = 'BLK' 
+    AND a.bln_po = '$bln' AND a.thn_po = '$thn'
+    ) AS X
+    GROUP BY nama_cabang
+    ORDER BY nama_cabang ASC");
+while($rrr = mysqli_fetch_assoc($q_cabang_all)) {
+    $cabang_all[] = $rrr;
+}
+
+// Setup PHPExcel
+$objPHPExcel = new PHPExcel();
+$sheet = $objPHPExcel->getActiveSheet();
+$sheet->setTitle("Update PO Gudang");
+
+$row_info = 1;
+// Bulan
+$sheet->setCellValue("A$row_info", "Bulan");
+$sheet->setCellValue("B$row_info", ": " . ucwords($bln));
+$row_info++;
+
+// Tahun
+$sheet->setCellValue("A$row_info", "Tahun");
+$sheet->setCellValue("B$row_info", ": $thn");
+$row_info++;
+
+// Satuan
+$sheet->setCellValue("A$row_info", "Satuan");
+$sheet->setCellValue("B$row_info", ": " . ucwords($satuan));
+$row_info++;
+
+if (empty($region) || in_array('all', $region)) {
+    $regionText = "-";
+} else {
+    $regionText = implode(", ", array_map("ucwords", $region));
+}
+
+// Region
+$sheet->setCellValue("A$row_info", "Region");
+$sheet->setCellValue("B$row_info", ": " . $regionText);
+$row_info++;
+
+if (empty($daerah) || in_array('all', $daerah)) {
+    $daerahText = "-";
+} else {
+    $daerahText = implode(", ", array_map("ucwords", $daerah));
+}
+
+// Daerah
+$sheet->setCellValue("A$row_info", "Daerah");
+$sheet->setCellValue("B$row_info", ": " . $daerahText);
+$row_info++;
+
+if (empty($brand) || in_array('all', $brand)) {
+    $brandText = "Semua Brand";
+} else {
+    $brandText = implode(", ", array_map("ucwords", $brand));
+}
+
+// Brand
+$sheet->setCellValue("A$row_info", "Brand");
+$sheet->setCellValue("B$row_info", ": " . $brandText);
+$row_info++;
+
+$startRow = 7;
+
+// Judul
+$total_col = 1 + count($cabang) * 3 + 3;
+$last_col_letter = PHPExcel_Cell::stringFromColumnIndex($total_col - 1);
+
+$sheet->mergeCells("A{$startRow}:{$last_col_letter}{$startRow}");
+$sheet->setCellValue("A{$startRow}", "UPDATE PO vs REALISASI GUDANG " . strtoupper($bln) . " $thn");
+
+$sheet->mergeCells("A".($startRow+1).":{$last_col_letter}".($startRow+1));
+$sheet->setCellValue("A".($startRow+1), "PER TGL " . date("d M Y"));
+
+$sheet->getStyle("A{$startRow}:A".($startRow+1))
+      ->getFont()->setBold(true)->setSize(14);
+
+$sheet->getStyle("A{$startRow}:A".($startRow+1))
+      ->getAlignment()->setHorizontal(PHPExcel_Style_Alignment::HORIZONTAL_CENTER);
+
+// Header
+$row = $startRow + 3;
+$headerRow = $row;
+$col = 0;
+$sheet->setCellValueByColumnAndRow($col++, $row, "SIZE");
+foreach ($cabang as $cb) {
+    $sheet->mergeCellsByColumnAndRow($col, $row, $col + 2, $row);
+    $sheet->setCellValueByColumnAndRow($col, $row, strtoupper($cb['nama_cabang']));
+    $col += 3;
+}
+$sheet->mergeCellsByColumnAndRow($col, $row, $col + 2, $row);
+$sheet->setCellValueByColumnAndRow($col, $row, "TOTAL");
+
+// Subheader
+$row++;
+$col = 1;
+foreach ($cabang as $cb) {
+    $sheet->setCellValueByColumnAndRow($col++, $row, "PO");
+    $sheet->setCellValueByColumnAndRow($col++, $row, "REAL");
+    $sheet->setCellValueByColumnAndRow($col++, $row, "SELISIH");
+}
+$sheet->setCellValueByColumnAndRow($col++, $row, "PO");
+$sheet->setCellValueByColumnAndRow($col++, $row, "REAL");
+$sheet->setCellValueByColumnAndRow($col++, $row, "SELISIH");
+
+// Styling header
+$styleHeader = [
+    'font' => ['bold' => true],
+    'alignment' => ['horizontal' => PHPExcel_Style_Alignment::HORIZONTAL_CENTER],
+    'fill' => ['type' => PHPExcel_Style_Fill::FILL_SOLID, 'color' => ['rgb' => 'd9ead3']],
+    'borders' => ['allborders' => ['style' => PHPExcel_Style_Border::BORDER_THIN]]
+];
+$sheet->getStyle("A{$headerRow}:{$last_col_letter}".($headerRow+1))
+      ->applyFromArray($styleHeader);
+
+// Ambil ukuran dari tbl_target (bukan dari tbl_po_transaksi_detail)
+$q_ukuran = mysqli_query($con, "SELECT DISTINCT a.nama_ukuran AS ukuran FROM tbl_target a
+    LEFT JOIN tbl_ukuran b ON a.nama_ukuran = b.nama_ukuran 
+    WHERE a.bulan = '$bln_angka' AND a.tahun = '$thn' AND a.tujuan = 'GUDANG' $whereBrandB 
+    ORDER BY a.nama_ukuran ASC");
+
+$row++;
+$start_data_row = $row;
+
+while ($u = mysqli_fetch_array($q_ukuran)) {
+    $col = 0;
+    $ukuran = strtoupper($u['ukuran']);
+    $sheet->setCellValueByColumnAndRow($col++, $row, $ukuran);
+
+    $total_real = 0;
+    $total_po = 0;
+
+    foreach ($cabang as $cb) {
+        $kode_cb = $cb['kode_cabang'];
+        $nama_cb = $cb['nama_cabang'];
+
+        $q_real = mysqli_query($con, "SELECT IFNULL(SUM($sqlSatuan),0) AS realisasi FROM tbl_po_detail a 
+            LEFT JOIN tbl_po_realisasi b ON a.id_po_detail = b.id_po_detail 
+            WHERE a.daerah = '$kode_cb' AND a.bln_po = '$bln' AND a.thn_po = '$thn' 
+            AND a.tujuan = 'GUDANG' AND b.ukuran = '$ukuran'");
+        $real = (int)mysqli_fetch_assoc($q_real)['realisasi'];
+
+        $q_po = mysqli_query($con, "SELECT IFNULL(SUM($sqlSatuan2),0) AS po FROM tbl_po_detail a 
+            LEFT JOIN tbl_po_transaksi_detail b ON a.id_po_detail = b.id_po_detail 
+            WHERE a.daerah = '$kode_cb' AND a.bln_po = '$bln' AND a.thn_po = '$thn' 
+            AND a.tujuan = 'GUDANG' AND b.ukuran = '$ukuran'");
+        $po = (int)mysqli_fetch_assoc($q_po)['po'];
+
+        $selisih = $real - $po;
+
+        $sheet->setCellValueByColumnAndRow($col++, $row, $po ?: "-");
+        $sheet->setCellValueByColumnAndRow($col++, $row, $real ?: "-");
+        $sheet->setCellValueByColumnAndRow($col++, $row, $selisih ?: "-");
+
+        $total_real += $real;
+        $total_po += $po;
+    }
+
+    $total_selisih = $total_po - $total_real;
+    $sheet->setCellValueByColumnAndRow($col++, $row, $total_po ?: "-");
+    $sheet->setCellValueByColumnAndRow($col++, $row, $total_real ?: "-");
+    $sheet->setCellValueByColumnAndRow($col++, $row, $total_selisih ?: "-");
+
+    $row++;
+}
+
+// Baris TOTAL
+$sheet->setCellValue("A$row", "TOTAL");
+$sheet->getStyle("A$row:$last_col_letter$row")->getFont()->setBold(true);
+$sheet->getStyle("A$row:$last_col_letter$row")->getFill()->setFillType(PHPExcel_Style_Fill::FILL_SOLID)
+      ->getStartColor()->setRGB('cfe2f3');
+
+// Isi SUM ke semua kolom angka dari baris data
+$end_data_row = $row - 1;
+
+for ($colIndex = 1; $colIndex < $total_col; $colIndex++) {
+    $colLetter = PHPExcel_Cell::stringFromColumnIndex($colIndex);
+    $sheet->setCellValue("$colLetter$row", "=SUM($colLetter$start_data_row:$colLetter$end_data_row)");
+    $sheet->getStyle("$colLetter$row")->getFont()->setBold(true);
+    $sheet->getStyle("$colLetter$row")->getFill()->setFillType(PHPExcel_Style_Fill::FILL_SOLID)
+          ->getStartColor()->setRGB('cfe2f3');
+    $sheet->getStyle("$colLetter$row")->getBorders()->getAllBorders()->setBorderStyle(PHPExcel_Style_Border::BORDER_THIN);
+}
+
+$last_row_gudang = $row;
+$row_blk = $last_row_gudang + 3;
+
+// Format angka ribuan
+$sheet->getStyle("B$start_data_row:$last_col_letter$row")->getNumberFormat()
+    ->setFormatCode('#,##0;(#,##0);-');
+
+// Border semua tabel
+$sheet->getStyle("A{$headerRow}:{$last_col_letter}{$row}")->getBorders()->getAllBorders()
+    ->setBorderStyle(PHPExcel_Style_Border::BORDER_THIN);
+
+
+
+// TABEL PO VS REALISASI BLK
+
+$total_col_blk = 1 + count($cabang_blk) * 3 + 3;
+$last_col_letter = PHPExcel_Cell::stringFromColumnIndex($total_col_blk - 1);
+$row = $row_blk;
+
+$sheet->mergeCells("A$row:$last_col_letter$row");
+$sheet->setCellValue("A$row", "UPDATE PO vs REALISASI BLK " . strtoupper($bln) . " $thn");
+
+$row++;
+
+$sheet->mergeCells("A$row:$last_col_letter$row");
+$sheet->setCellValue("A$row", "PER TGL " . date("d M Y"));
+
+$sheet->getStyle("A" . ($row - 1) . ":A$row")
+      ->getFont()->setBold(true)->setSize(14);
+
+$sheet->getStyle("A" . ($row - 1) . ":A$row")
+      ->getAlignment()->setHorizontal(PHPExcel_Style_Alignment::HORIZONTAL_CENTER);
+
+
+// HEADER
+$row += 2;
+$header_start_row = $row;
+
+$col = 0;
+$sheet->setCellValueByColumnAndRow($col++, $row, "SIZE");
+
+foreach ($cabang_blk as $cb_blk) {
+    $sheet->mergeCellsByColumnAndRow($col, $row, $col + 2, $row);
+    $sheet->setCellValueByColumnAndRow($col, $row, strtoupper($cb_blk['nama_cabang']));
+    $col += 3;
+}
+
+$sheet->mergeCellsByColumnAndRow($col, $row, $col + 2, $row);
+$sheet->setCellValueByColumnAndRow($col, $row, "TOTAL");
+
+// SUB HEADER
+$row++;
+$col = 1;
+
+foreach ($cabang_blk as $cb_blk) {
+    $sheet->setCellValueByColumnAndRow($col++, $row, "PO");
+    $sheet->setCellValueByColumnAndRow($col++, $row, "REAL");
+    $sheet->setCellValueByColumnAndRow($col++, $row, "SELISIH");
+}
+
+$sheet->setCellValueByColumnAndRow($col++, $row, "PO");
+$sheet->setCellValueByColumnAndRow($col++, $row, "REAL");
+$sheet->setCellValueByColumnAndRow($col++, $row, "SELISIH");
+
+// STYLE HEADER
+$sheet->getStyle("A{$header_start_row}:{$last_col_letter}{$row}")
+      ->applyFromArray($styleHeader);
+
+// DATA UKURAN BLK
+$row++;
+$start_data_row_blk = $row;
+
+$q_ukuran_blk = mysqli_query($con, "SELECT ukuran FROM (
+    SELECT DISTINCT b.ukuran AS ukuran 
+    FROM tbl_po_detail a 
+    LEFT JOIN tbl_po_realisasi b ON a.id_po_detail = b.id_po_detail
+    LEFT JOIN tbl_ukuran c ON b.ukuran = c.nama_ukuran
+    WHERE a.bln_po = '$bln' 
+    AND a.thn_po = '$thn'
+    AND a.tujuan = 'BLK'
+    $whereBrandC
+
+    UNION ALL 
+
+    SELECT DISTINCT b.ukuran AS ukuran 
+    FROM tbl_po_detail a 
+    LEFT JOIN tbl_po_transaksi_detail b ON a.id_po_detail = b.id_po_detail
+    LEFT JOIN tbl_ukuran c ON b.ukuran = c.nama_ukuran
+    WHERE a.bln_po = '$bln' 
+    AND a.thn_po = '$thn'
+    AND a.tujuan = 'BLK'
+    $whereBrandC
+    ) X
+    GROUP BY ukuran
+    ORDER BY ukuran ASC");
+
+while ($uu = mysqli_fetch_array($q_ukuran_blk)) {
+
+    $col = 0;
+    $ukuran = strtoupper($uu['ukuran']);
+
+    $sheet->setCellValueByColumnAndRow($col++, $row, $ukuran);
+
+    $total_po_blk = 0;
+    $total_realisasi_blk = 0;
+
+    foreach ($cabang_blk as $cb_blk) {
+
+        $kode_cb_blk = $cb_blk['kode_cabang'];
+
+        // QUERY PO BLK
+        $q_po_blk = mysqli_query($con, "SELECT IFNULL(SUM($sqlSatuan2),0) AS po_blk 
+        FROM tbl_po_detail a 
+        LEFT JOIN tbl_po_transaksi_detail b ON a.id_po_detail = b.id_po_detail 
+        WHERE a.daerah = '$kode_cb_blk' 
+        AND a.bln_po = '$bln' 
+        AND a.thn_po = '$thn' 
+        AND a.tujuan = 'BLK' 
+        AND b.ukuran = '$ukuran'");
+
+        $po_blk = (int) mysqli_fetch_assoc($q_po_blk)['po_blk'];
+
+        // QUERY REALISASI BLK
+        $q_realisasi_blk = mysqli_query($con, "SELECT IFNULL(SUM($sqlSatuan),0) AS realisasi_blk 
+        FROM tbl_po_detail a 
+        LEFT JOIN tbl_po_realisasi b ON a.id_po_detail = b.id_po_detail 
+        WHERE a.daerah = '$kode_cb_blk' 
+        AND a.bln_po = '$bln' 
+        AND a.thn_po = '$thn' 
+        AND a.tujuan = 'BLK' 
+        AND b.ukuran = '$ukuran'");
+
+        $realisasi_blk = (int) mysqli_fetch_assoc($q_realisasi_blk)['realisasi_blk'];
+
+        $selisih_blk = $po_blk - $realisasi_blk;
+
+        $sheet->setCellValueByColumnAndRow($col++, $row, $po_blk ?: "-");
+        $sheet->setCellValueByColumnAndRow($col++, $row, $realisasi_blk ?: "-");
+        $sheet->setCellValueByColumnAndRow($col++, $row, $selisih_blk ?: "-");
+
+        $total_po_blk += $po_blk;
+        $total_realisasi_blk += $realisasi_blk;
+    }
+
+    $total_selisih_blk = $total_po_blk - $total_realisasi_blk;
+
+    $sheet->setCellValueByColumnAndRow($col++, $row, $total_po_blk ?: "-");
+    $sheet->setCellValueByColumnAndRow($col++, $row, $total_realisasi_blk ?: "-");
+    $sheet->setCellValueByColumnAndRow($col++, $row, $total_selisih_blk ?: "-");
+
+    $row++;
+}
+
+// TOTAL BLK
+$sheet->setCellValue("A$row", "TOTAL");
+
+$sheet->getStyle("A$row:$last_col_letter$row")
+      ->getFont()->setBold(true);
+
+$sheet->getStyle("A$row:$last_col_letter$row")
+      ->getFill()->setFillType(PHPExcel_Style_Fill::FILL_SOLID)
+      ->getStartColor()->setRGB('cfe2f3');
+
+$end_data_row_blk = $row - 1;
+
+for ($colIndex = 1; $colIndex < $total_col_blk; $colIndex++) {
+
+    $colLetter = PHPExcel_Cell::stringFromColumnIndex($colIndex);
+
+    $sheet->setCellValue(
+        "$colLetter$row",
+        "=SUM($colLetter$start_data_row_blk:$colLetter$end_data_row_blk)"
+    );
+
+    $sheet->getStyle("$colLetter$row")
+          ->getFont()->setBold(true);
+
+    $sheet->getStyle("$colLetter$row")
+          ->getFill()->setFillType(PHPExcel_Style_Fill::FILL_SOLID)
+          ->getStartColor()->setRGB('cfe2f3');
+
+    $sheet->getStyle("$colLetter$row")
+          ->getBorders()->getAllBorders()
+          ->setBorderStyle(PHPExcel_Style_Border::BORDER_THIN);
+}
+
+$last_row_blk = $row;
+$row_all = $last_row_blk + 3;
+
+
+// FORMAT ANGKA & BORDER
+
+
+$sheet->getStyle("B{$start_data_row_blk}:{$last_col_letter}{$row}")
+      ->getNumberFormat()
+      ->setFormatCode('#,##0;(#,##0);-');
+
+$sheet->getStyle("A{$header_start_row}:{$last_col_letter}{$row}")
+      ->getBorders()
+      ->getAllBorders()
+      ->setBorderStyle(PHPExcel_Style_Border::BORDER_THIN);
+
+
+
+
+// TABEL PO vs REALISASI ALL
+
+$total_col_all = 1 + count($cabang_all) * 3 + 3;
+$last_col_letter = PHPExcel_Cell::stringFromColumnIndex($total_col_all - 1);
+$row = $row_all;
+
+$sheet->mergeCells("A$row:$last_col_letter$row");
+$sheet->setCellValue("A$row", "UPDATE PO vs REALISASI ALL " . strtoupper($bln) . " $thn");
+
+$row++;
+
+$sheet->mergeCells("A$row:$last_col_letter$row");
+$sheet->setCellValue("A$row", "PER TGL " . date("d M Y"));
+
+$sheet->getStyle("A" . ($row - 1) . ":A$row")
+      ->getFont()->setBold(true)->setSize(14);
+
+$sheet->getStyle("A" . ($row - 1) . ":A$row")
+      ->getAlignment()->setHorizontal(PHPExcel_Style_Alignment::HORIZONTAL_CENTER);
+
+
+// HEADER
+$row += 2;
+$header_start_row = $row;
+
+$col = 0;
+$sheet->setCellValueByColumnAndRow($col++, $row, "SIZE");
+
+foreach ($cabang_all as $cb_all) {
+    $sheet->mergeCellsByColumnAndRow($col, $row, $col + 2, $row);
+    $sheet->setCellValueByColumnAndRow($col, $row, strtoupper($cb_all['nama_cabang']));
+    $col += 3;
+}
+
+$sheet->mergeCellsByColumnAndRow($col, $row, $col + 2, $row);
+$sheet->setCellValueByColumnAndRow($col, $row, "TOTAL");
+
+// SUB HEADER
+$row++;
+$col = 1;
+
+foreach ($cabang_all as $cb_all) {
+    $sheet->setCellValueByColumnAndRow($col++, $row, "PO");
+    $sheet->setCellValueByColumnAndRow($col++, $row, "REAL");
+    $sheet->setCellValueByColumnAndRow($col++, $row, "SELISIH");
+}
+
+$sheet->setCellValueByColumnAndRow($col++, $row, "PO");
+$sheet->setCellValueByColumnAndRow($col++, $row, "REAL");
+$sheet->setCellValueByColumnAndRow($col++, $row, "SELISIH");
+
+$last_col_letter = PHPExcel_Cell::stringFromColumnIndex($col - 1);
+
+// STYLE HEADER
+$sheet->getStyle("A{$header_start_row}:{$last_col_letter}{$row}")
+      ->applyFromArray($styleHeader);
+
+// DATA UKURAN ALL
+$row++;
+$start_data_row_all = $row;
+
+$q_ukuran_all = mysqli_query($con, "SELECT ukuran FROM (
+    SELECT DISTINCT b.ukuran AS ukuran 
+    FROM tbl_po_detail a 
+    LEFT JOIN tbl_po_transaksi_detail b ON a.id_po_detail = b.id_po_detail
+    LEFT JOIN tbl_ukuran c ON b.ukuran = c.nama_ukuran
+    WHERE a.bln_po = '$bln' 
+    AND a.thn_po = '$thn'
+    $whereBrandC
+
+    UNION ALL 
+
+    SELECT DISTINCT b.ukuran AS ukuran 
+    FROM tbl_po_detail a 
+    LEFT JOIN tbl_po_realisasi b ON a.id_po_detail = b.id_po_detail
+    LEFT JOIN tbl_ukuran c ON b.ukuran = c.nama_ukuran
+    WHERE a.bln_po = '$bln' 
+    AND a.thn_po = '$thn'
+    $whereBrandC
+    ) X
+    GROUP BY ukuran
+    ORDER BY ukuran ASC");
+
+while ($uuu = mysqli_fetch_array($q_ukuran_all)) {
+
+    $col = 0;
+    $ukuran = strtoupper($uuu['ukuran']);
+
+    $sheet->setCellValueByColumnAndRow($col++, $row, $ukuran);
+
+    $total_po_all = 0;
+    $total_realisasi_all = 0;
+
+    foreach ($cabang_all as $cb_all) {
+
+        $kode_cb_all = $cb_all['kode_cabang'];
+
+        // QUERY PO ALL
+        $q_po_all = mysqli_query($con, "SELECT SUM(po) AS po_all FROM (
+        SELECT IFNULL(SUM($sqlSatuan2),0) AS po 
+        FROM tbl_po_detail a 
+        LEFT JOIN tbl_po_transaksi_detail b ON a.id_po_detail = b.id_po_detail 
+        WHERE a.daerah = '$kode_cb_all' 
+        AND a.bln_po = '$bln' 
+        AND a.thn_po = '$thn' 
+        AND a.tujuan = 'GUDANG' 
+        AND b.ukuran = '$ukuran'
+
+        UNION ALL
+
+        SELECT IFNULL(SUM($sqlSatuan2),0) AS po 
+        FROM tbl_po_detail a 
+        LEFT JOIN tbl_po_transaksi_detail b ON a.id_po_detail = b.id_po_detail 
+        WHERE a.daerah = '$kode_cb_all' 
+        AND a.bln_po = '$bln' 
+        AND a.thn_po = '$thn' 
+        AND a.tujuan = 'BLK' 
+        AND b.ukuran = '$ukuran'
+        ) AS X");
+
+        $po_all = (int) mysqli_fetch_assoc($q_po_all)['po_all'];
+
+        // QUERY REALISASI ALL
+        $q_realisasi_all = mysqli_query($con, "SELECT SUM(realisasi) AS realisasi_all FROM (
+        SELECT IFNULL(SUM($sqlSatuan),0) AS realisasi 
+        FROM tbl_po_detail a 
+        LEFT JOIN tbl_po_realisasi b ON a.id_po_detail = b.id_po_detail 
+        WHERE a.daerah = '$kode_cb_all' 
+        AND a.bln_po = '$bln' 
+        AND a.thn_po = '$thn' 
+        AND a.tujuan = 'GUDANG' 
+        AND b.ukuran = '$ukuran'
+
+        UNION ALL
+
+        SELECT IFNULL(SUM($sqlSatuan),0) AS realisasi 
+        FROM tbl_po_detail a 
+        LEFT JOIN tbl_po_realisasi b ON a.id_po_detail = b.id_po_detail 
+        WHERE a.daerah = '$kode_cb_all' 
+        AND a.bln_po = '$bln' 
+        AND a.thn_po = '$thn' 
+        AND a.tujuan = 'BLK' 
+        AND b.ukuran = '$ukuran'
+        ) AS X");
+
+        $realisasi_all = (int) mysqli_fetch_assoc($q_realisasi_all)['realisasi_all'];
+
+        $selisih_all = $po_all - $realisasi_all;
+
+        $sheet->setCellValueByColumnAndRow($col++, $row, $po_all ?: "-");
+        $sheet->setCellValueByColumnAndRow($col++, $row, $realisasi_all ?: "-");
+        $sheet->setCellValueByColumnAndRow($col++, $row, $selisih_all ?: "-");
+
+        $total_po_all += $po_all;
+        $total_realisasi_all += $realisasi_all;
+    }
+
+    $total_selisih_all = $total_po_all - $total_realisasi_all;
+
+    $sheet->setCellValueByColumnAndRow($col++, $row, $total_po_all ?: "-");
+    $sheet->setCellValueByColumnAndRow($col++, $row, $total_realisasi_all ?: "-");
+    $sheet->setCellValueByColumnAndRow($col++, $row, $total_selisih_all ?: "-");
+
+    $row++;
+}
+
+// TOTAL ALL
+$sheet->setCellValue("A$row", "TOTAL");
+
+$sheet->getStyle("A$row:$last_col_letter$row")
+      ->getFont()->setBold(true);
+
+$sheet->getStyle("A$row:$last_col_letter$row")
+      ->getFill()->setFillType(PHPExcel_Style_Fill::FILL_SOLID)
+      ->getStartColor()->setRGB('cfe2f3');
+
+$end_data_row_all = $row - 1;
+
+for ($colIndex = 1; $colIndex < $total_col_all; $colIndex++) {
+
+    $colLetter = PHPExcel_Cell::stringFromColumnIndex($colIndex);
+
+    $sheet->setCellValue(
+        "$colLetter$row",
+        "=SUM($colLetter$start_data_row_all:$colLetter$end_data_row_all)"
+    );
+
+    $sheet->getStyle("$colLetter$row")
+          ->getFont()->setBold(true);
+
+    $sheet->getStyle("$colLetter$row")
+          ->getFill()->setFillType(PHPExcel_Style_Fill::FILL_SOLID)
+          ->getStartColor()->setRGB('cfe2f3');
+
+    $sheet->getStyle("$colLetter$row")
+          ->getBorders()->getAllBorders()
+          ->setBorderStyle(PHPExcel_Style_Border::BORDER_THIN);
+}
+
+
+// FORMAT ANGKA & BORDER
+
+
+$sheet->getStyle("B{$start_data_row_blk}:{$last_col_letter}{$row}")
+      ->getNumberFormat()
+      ->setFormatCode('#,##0;(#,##0);-');
+
+$sheet->getStyle("A{$header_start_row}:{$last_col_letter}{$row}")
+      ->getBorders()
+      ->getAllBorders()
+      ->setBorderStyle(PHPExcel_Style_Border::BORDER_THIN);
+
+// Output Excel
+header("Content-Type: application/vnd.ms-excel");
+header("Content-Disposition: attachment; filename=Update_POvsReal_Gudang_$bln_$thn.xls");
+header("Cache-Control: max-age=0");
+
+$objWriter = PHPExcel_IOFactory::createWriter($objPHPExcel, 'Excel5');
+$objWriter->save('php://output');
+exit;
+?>
