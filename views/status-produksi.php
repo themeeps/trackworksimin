@@ -177,6 +177,7 @@
 <script src="https://ajax.googleapis.com/ajax/libs/jquery/3.3.1/jquery.min.js"></script>
 <script src="https://cdn.datatables.net/1.10.24/js/jquery.dataTables.min.js"></script>
 <script src="https://cdn.datatables.net/1.10.24/js/dataTables.bootstrap.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
 
 <script>
 function badgeStatus(s){
@@ -191,8 +192,17 @@ $(document).ready(function(){
     function rowSig(r){ return [r.plant,r.motif,r.kwalitas,r.warna,r.daerah,r.id_customer].join('|'); }
     function updateCount(){ $('#sel-count').text(Object.keys(selected).length); }
 
+    // Loading modal (SweetAlert2) saat ambil data
+    function showLoading(msg){
+        Swal.fire({
+            title: msg || 'Memuat data...',
+            allowOutsideClick: false, allowEscapeKey: false,
+            didOpen: function(){ Swal.showLoading(); }
+        });
+    }
+
     var table = $('#tabel-status-produksi').DataTable({
-        "processing": true, "serverSide": true, "ordering": false,
+        "processing": false, "serverSide": true, "ordering": false,
         "ajax": {
             "url": base + "/status_produksi_data.php", "type": "POST",
             "data": function(d){
@@ -243,8 +253,15 @@ $(document).ready(function(){
         }
     });
 
+    // Tampilkan loading tiap kali data diambil (load awal, filter, pindah halaman)
+    table.on('preXhr.dt', function(){ showLoading('Memuat data...'); });
+    table.on('xhr.dt',    function(){ Swal.close(); });
+
     $('#btn-filter').on('click', function(){
-        if(!$('#bulan_filter').val() || !$('#tahun_filter').val()){ alert('Pilih Bulan dan Tahun dulu.'); return; }
+        if(!$('#bulan_filter').val() || !$('#tahun_filter').val()){
+            Swal.fire({icon:'warning', title:'Lengkapi filter', text:'Pilih Bulan dan Tahun dulu.'});
+            return;
+        }
         table.ajax.reload();
     });
 
@@ -285,24 +302,40 @@ $(document).ready(function(){
     // terapkan massal ke baris tercentang
     $('#bulk-apply').on('click', function(){
         var items = Object.keys(selected).map(function(k){ return selected[k]; });
-        if(items.length === 0){ alert('Centang minimal satu baris dulu.'); return; }
+        if(items.length === 0){ Swal.fire({icon:'info', title:'Belum ada pilihan', text:'Centang minimal satu baris dulu.'}); return; }
         var st = $('#bulk-status').val();
-        if(!st){ alert('Pilih status dulu.'); return; }
-        if(!confirm('Ubah status '+items.length+' kombinasi terpilih menjadi "'+st+'" (periode '+$('#bulan_filter').val()+' '+$('#tahun_filter').val()+')?')) return;
+        if(!st){ Swal.fire({icon:'info', title:'Status kosong', text:'Pilih status dulu.'}); return; }
 
-        var payload = items.map(function(r){ return {plant:r.plant,motif:r.motif,kwalitas:r.kwalitas,warna:r.warna,daerah:r.daerah,id_customer:r.id_customer}; });
-        var $btn = $(this).attr('disabled',true).html('<i class="fa fa-spinner fa-spin"></i> Memproses...');
-        $.post(base + '/update_status_produksi_batch.php', {
-            status_barang: st, bulan: $('#bulan_filter').val(), tahun: $('#tahun_filter').val(),
-            items: JSON.stringify(payload)
-        }, null, 'json').done(function(res){
-            if(res.success){
-                alert('Berhasil: '+res.kombinasi_ok+' kombinasi, '+res.affected+' baris PO diubah.');
-                selected = {};
-                table.ajax.reload(null,false);
-            } else { alert('Gagal: '+res.message); }
-            $btn.attr('disabled',false).html('<i class="fa fa-check"></i> Terapkan');
-        }).fail(function(){ alert('Terjadi kesalahan koneksi.'); $btn.attr('disabled',false).html('<i class="fa fa-check"></i> Terapkan'); });
+        Swal.fire({
+            title: 'Terapkan perubahan?',
+            html: 'Ubah status <b>'+items.length+'</b> kombinasi menjadi "<b>'+st+'</b>"<br>periode <b>'+$('#bulan_filter').val()+' '+$('#tahun_filter').val()+'</b>?',
+            icon: 'question',
+            showCancelButton: true, confirmButtonText: 'Ya, terapkan', cancelButtonText: 'Batal',
+            confirmButtonColor: '#00a65a', reverseButtons: true
+        }).then(function(c){
+            if(!c.isConfirmed) return;
+
+            var payload = items.map(function(r){ return {plant:r.plant,motif:r.motif,kwalitas:r.kwalitas,warna:r.warna,daerah:r.daerah,id_customer:r.id_customer}; });
+            showLoading('Memproses perubahan...');
+            $.post(base + '/update_status_produksi_batch.php', {
+                status_barang: st, bulan: $('#bulan_filter').val(), tahun: $('#tahun_filter').val(),
+                items: JSON.stringify(payload)
+            }, null, 'json').done(function(res){
+                if(res.success){
+                    Swal.fire({
+                        icon:'success', title:'Berhasil',
+                        html:'<b>'+res.kombinasi_ok+'</b> kombinasi, <b>'+res.affected+'</b> baris PO diubah.'
+                    }).then(function(){
+                        selected = {};
+                        table.ajax.reload(null,false);
+                    });
+                } else {
+                    Swal.fire({icon:'error', title:'Gagal', text: res.message || 'Terjadi kesalahan.'});
+                }
+            }).fail(function(){
+                Swal.fire({icon:'error', title:'Kesalahan koneksi', text:'Tidak dapat terhubung ke server.'});
+            });
+        });
     });
 });
 </script>
