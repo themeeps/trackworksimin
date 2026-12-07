@@ -30,7 +30,7 @@
             <form id="form-filter" onsubmit="return false;">
                 <div class="box-body">
                     <div class="row">
-                        <div class="col-md-3">
+                        <div class="col-md-1">
                             <label>Bulan <span class="text-red">*</span></label>
                             <select name="bulan_filter" id="bulan_filter" class="form-control" required>
                                 <option value="">-- Pilih Bulan --</option>
@@ -41,7 +41,7 @@
                                 ?>
                             </select>
                         </div>
-                        <div class="col-md-3">
+                        <div class="col-md-1">
                             <label>Tahun <span class="text-red">*</span></label>
                             <select name="tahun_filter" id="tahun_filter" class="form-control" required>
                                 <?php $y=date('Y'); for($i=$y;$i>=2022;$i--) echo "<option value='$i'>$i</option>"; ?>
@@ -65,9 +65,7 @@
                                 ?>
                             </select>
                         </div>
-                    </div>
-                    <div class="row" style="margin-top:10px">
-                        <div class="col-md-3">
+                        <div class="col-md-4">
                             <label>Customer</label>
                             <select id="customer_filter" class="form-control select2" multiple data-placeholder="Semua Customer">
                                 <option value="0">GUDANG</option>
@@ -77,6 +75,8 @@
                                 ?>
                             </select>
                         </div>
+                    </div>
+                    <div class="row" style="margin-top:10px">
                         <div class="col-md-2">
                             <label>Plant</label>
                             <select id="plant_filter" class="form-control select2" multiple data-placeholder="Semua Plant">
@@ -92,6 +92,15 @@
                                 <?php
                                     $mq = mysqli_query($con, "SELECT DISTINCT motif FROM tbl_po_transaksi WHERE motif<>'' ORDER BY motif ASC");
                                     while($mo = mysqli_fetch_assoc($mq)) echo '<option value="'.htmlspecialchars($mo['motif']).'">'.htmlspecialchars($mo['motif']).'</option>';
+                                ?>
+                            </select>
+                        </div>
+                        <div class="col-md-3">
+                            <label>Warna</label>
+                            <select id="warna_filter" class="form-control select2" multiple data-placeholder="Semua Warna">
+                                <?php
+                                    $wq = mysqli_query($con, "SELECT DISTINCT warna FROM tbl_po_transaksi WHERE warna<>'' ORDER BY warna ASC");
+                                    while($wa = mysqli_fetch_assoc($wq)) echo '<option value="'.htmlspecialchars($wa['warna']).'">'.htmlspecialchars($wa['warna']).'</option>';
                                 ?>
                             </select>
                         </div>
@@ -194,6 +203,7 @@ $(document).ready(function(){
                 d.customer_filter = $('#customer_filter').val() || [];
                 d.plant_filter    = $('#plant_filter').val()    || [];
                 d.motif_filter    = $('#motif_filter').val()    || [];
+                d.warna_filter    = $('#warna_filter').val()    || [];
                 d.status_filter   = $('#status_filter').val();
                 return d;
             }
@@ -239,7 +249,7 @@ $(document).ready(function(){
     });
 
     $('#btn-reset').on('click', function(){
-        $('#region_filter,#daerah_filter,#customer_filter,#plant_filter,#motif_filter').val(null).trigger('change');
+        $('#region_filter,#daerah_filter,#customer_filter,#plant_filter,#motif_filter,#warna_filter').val(null).trigger('change');
         $('#status_filter').val('').trigger('change');
         table.ajax.reload();
     });

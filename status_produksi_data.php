@@ -44,6 +44,7 @@ $where .= inClause($con, 'd.daerah',       isset($_POST['daerah_filter'])   ? $_
 $where .= inClause($con, 'd.id_customer',  isset($_POST['customer_filter']) ? $_POST['customer_filter'] : null);
 $where .= inClause($con, 't.plant',        isset($_POST['plant_filter'])    ? $_POST['plant_filter']    : null);
 $where .= inClause($con, 't.motif',        isset($_POST['motif_filter'])    ? $_POST['motif_filter']    : null);
+$where .= inClause($con, 't.warna',        isset($_POST['warna_filter'])    ? $_POST['warna_filter']    : null);
 if ($stat   !== '') $where .= " AND t.status_barang = '$stat'";
 if ($search !== '') $where .= " AND (t.motif LIKE '%$search%' OR t.warna LIKE '%$search%' OR t.plant LIKE '%$search%' OR d.nama_customer LIKE '%$search%' OR d.daerah LIKE '%$search%' OR rg.nama_region LIKE '%$search%')";
 
