@@ -3022,6 +3022,16 @@ if(isset($_GET["modul"]))
 	}
     
     // STOK PRODUKSI
+	// STATUS PRODUKSI
+	else if($modul == 'STATUS-PRODUKSI')
+	{ 
+		include("controllers/session.php");
+		include("views/header.php");
+		include("views/navigation.php");
+		include("views/status-produksi.php");
+		include("views/footer.php");
+	}
+
 	else if($modul == 'UPLOAD-STOK')
 	{ 
 		include("controllers/session.php");
