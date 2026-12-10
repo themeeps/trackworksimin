@@ -8,7 +8,7 @@ if(isset($_POST['id_po_transaksi']) && isset($_POST['status_barang'])) {
     $status_barang = mysqli_real_escape_string($con, $_POST['status_barang']);
     
     // Validasi status - TAMBAHKAN 'Rencana Produksi'
-    $allowed_status = ['Ready', 'Tidak Produksi', 'Tidak ada Stok', 'Rencana Produksi'];
+    $allowed_status = ['Ready', 'Tidak Produksi', 'Tidak ada Stok', 'Rencana Produksi', 'Lewat Jadwal Produksi'];
     if(!in_array($status_barang, $allowed_status)) {
         echo json_encode([
             'success' => false,

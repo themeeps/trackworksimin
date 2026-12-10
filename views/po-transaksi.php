@@ -1007,6 +1007,7 @@ FROM tbl_po_transaksi b WHERE b.id_po_detail = '$kodeDetail') b ON a.motif = b.m
                                     <option value="Tidak Produksi">Tidak Produksi</option>
                                     <option value="Tidak ada Stok">Tidak ada Stok</option>
                                     <option value="Rencana Produksi">Rencana Produksi</option>
+                                    <option value="Lewat Jadwal Produksi">Lewat Jadwal Produksi</option>
                                 </select>
                             </div>
                         </div>
@@ -1205,6 +1206,7 @@ FROM tbl_po_transaksi b WHERE b.id_po_detail = '$kodeDetail') b ON a.motif = b.m
 
 <!-- CSS untuk Status Dropdown -->
 <style>
+.label-purple { background-color: #8e44ad !important; color: #fff; }
 .status-dropdown-wrapper {
     display: inline-block;
     position: relative;
@@ -1527,7 +1529,7 @@ FROM tbl_po_transaksi b WHERE b.id_po_detail = '$kodeDetail') b ON a.motif = b.m
                         }
                         
                         // Pastikan status valid
-                        if (currentStatus !== 'Ready' && currentStatus !== 'Tidak Produksi' && currentStatus !== 'Tidak ada Stok' && currentStatus !== 'Rencana Produksi') {
+                        if (currentStatus !== 'Ready' && currentStatus !== 'Tidak Produksi' && currentStatus !== 'Tidak ada Stok' && currentStatus !== 'Rencana Produksi' && currentStatus !== 'Lewat Jadwal Produksi') {
                             currentStatus = 'Ready';
                         }
                         
@@ -1537,12 +1539,13 @@ FROM tbl_po_transaksi b WHERE b.id_po_detail = '$kodeDetail') b ON a.motif = b.m
                         else if(currentStatus == 'Tidak Produksi') labelClass = 'label-warning';
                         else if(currentStatus == 'Tidak ada Stok') labelClass = 'label-danger';
                         else if(currentStatus == 'Rencana Produksi') labelClass = 'label-info';
-                        
+                        else if(currentStatus == 'Lewat Jadwal Produksi') labelClass = 'label-purple';
+
                         // Untuk role lain: tampilkan badge, tapi dengan data attribute untuk double click
                         var html = '<div class="status-dropdown-wrapper">';
                         // Select option (hidden by default)
                         html += '<select class="form-control status-select input-sm" data-id="'+id_po_transaksi+'" style="display:none;min-width:120px;padding:2px 5px;height:28px;font-size:12px;">';
-                        var statuses = ['Ready', 'Tidak Produksi', 'Tidak ada Stok', 'Rencana Produksi'];
+                        var statuses = ['Ready', 'Tidak Produksi', 'Tidak ada Stok', 'Rencana Produksi', 'Lewat Jadwal Produksi'];
                         for(var i = 0; i < statuses.length; i++) {
                             var selected = (statuses[i] == currentStatus) ? 'selected' : '';
                             html += '<option value="'+statuses[i]+'" '+selected+'>'+statuses[i]+'</option>';
@@ -1705,9 +1708,10 @@ FROM tbl_po_transaksi b WHERE b.id_po_detail = '$kodeDetail') b ON a.motif = b.m
                         else if(newStatus == 'Tidak Produksi') labelClass = 'label-warning';
                         else if(newStatus == 'Tidak ada Stok') labelClass = 'label-danger';
                         else if(newStatus == 'Rencana Produksi') labelClass = 'label-info';
-                        
+                        else if(newStatus == 'Lewat Jadwal Produksi') labelClass = 'label-purple';
+
                         label.text(newStatus);
-                        label.removeClass('label-default label-success label-warning label-danger');
+                        label.removeClass('label-default label-success label-warning label-danger label-info label-primary label-purple');
                         label.addClass(labelClass);
                         
                         // Tampilkan pesan sukses
@@ -1786,9 +1790,11 @@ FROM tbl_po_transaksi b WHERE b.id_po_detail = '$kodeDetail') b ON a.motif = b.m
                         if(newStatus == 'Ready') labelClass = 'label-success';
                         else if(newStatus == 'Tidak Produksi') labelClass = 'label-warning';
                         else if(newStatus == 'Tidak ada Stok') labelClass = 'label-danger';
-                        
+                        else if(newStatus == 'Rencana Produksi') labelClass = 'label-info';
+                        else if(newStatus == 'Lewat Jadwal Produksi') labelClass = 'label-purple';
+
                         label.text(newStatus);
-                        label.removeClass('label-default label-success label-warning label-danger');
+                        label.removeClass('label-default label-success label-warning label-danger label-info label-primary label-purple');
                         label.addClass(labelClass);
                         
                         // Sembunyikan select, tampilkan badge
@@ -1854,7 +1860,8 @@ FROM tbl_po_transaksi b WHERE b.id_po_detail = '$kodeDetail') b ON a.motif = b.m
                 else if(value == 'Tidak Produksi') labelClass = 'label-warning';
                 else if(value == 'Tidak ada Stok') labelClass = 'label-danger';
                 else if(value == 'Rencana Produksi') labelClass = 'label-info';
-                label.removeClass('label-default label-success label-warning label-danger');
+                else if(value == 'Lewat Jadwal Produksi') labelClass = 'label-purple';
+                label.removeClass('label-default label-success label-warning label-danger label-info label-primary');
                 label.addClass(labelClass);
             }
             

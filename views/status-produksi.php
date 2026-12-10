@@ -1,6 +1,9 @@
 <?php if (!defined('website')) { include("index.php"); die(); }
       $isSA = (isset($_SESSION['role']) && $_SESSION['role'] === 'SA'); // SA: read-only, lihat semua user
 ?>
+<style>
+.label-purple { background-color: #8e44ad !important; color: #fff; }
+</style>
 
 <div class="content-wrapper">
     <section class="content-header">
@@ -112,6 +115,7 @@
                                 <option value="Tidak Produksi">Tidak Produksi</option>
                                 <option value="Tidak ada Stok">Tidak ada Stok</option>
                                 <option value="Rencana Produksi">Rencana Produksi</option>
+                                <option value="Lewat Jadwal Produksi">Lewat Jadwal Produksi</option>
                             </select>
                         </div>
                         <div class="col-md-2">
@@ -141,6 +145,7 @@
                                 <option value="Tidak Produksi">Tidak Produksi</option>
                                 <option value="Tidak ada Stok">Tidak ada Stok</option>
                                 <option value="Rencana Produksi">Rencana Produksi</option>
+                                <option value="Lewat Jadwal Produksi">Lewat Jadwal Produksi</option>
                             </select>
                             <button type="button" id="bulk-apply" class="btn btn-sm btn-success"><i class="fa fa-check"></i> Terapkan</button>
                             <button type="button" id="bulk-clear" class="btn btn-sm btn-default"><i class="fa fa-eraser"></i> Bersihkan Pilihan</button>
@@ -181,7 +186,7 @@
 
 <script>
 function badgeStatus(s){
-    var map = {'Ready':'label-success','Tidak Produksi':'label-danger','Tidak ada Stok':'label-warning','Rencana Produksi':'label-primary','Campuran':'label-default'};
+    var map = {'Ready':'label-success','Tidak Produksi':'label-warning','Tidak ada Stok':'label-danger','Rencana Produksi':'label-info','Lewat Jadwal Produksi':'label-purple','Campuran':'label-default'};
     return '<span class="label '+(map[s]||'label-default')+'">'+ (s||'-') +'</span>';
 }
 $(document).ready(function(){

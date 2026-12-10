@@ -9,6 +9,13 @@
 --   - update_status_produksi.php    (BARU: update status massal)
 -- =====================================================================
 
+-- 0) Tambah nilai ENUM baru 'Lewat Jadwal Produksi' ke kolom status_barang.
+--    WAJIB: tanpa ini, update ke status baru akan tersimpan jadi string kosong.
+--    Menambah nilai di akhir ENUM = operasi cepat (tidak rebuild tabel).
+ALTER TABLE tbl_po_transaksi
+  MODIFY COLUMN status_barang
+  ENUM('Ready','Tidak Produksi','Tidak ada Stok','Rencana Produksi','Lewat Jadwal Produksi') NOT NULL;
+
 -- 1) Tambah baris menu di bawah REALISASI (parent dicari via permalink)
 INSERT INTO tbl_menu (nama_menu, permalink, link, icon, parent_id, urutan)
 SELECT 'Status Produksi', 'STATUS-PRODUKSI', 'status-produksi', 'fa fa-circle-o',

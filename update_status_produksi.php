@@ -26,7 +26,7 @@ $thn     = intval($_POST['tahun']);
 $ket     = isset($_POST['keterangan_status']) ? mysqli_real_escape_string($con, $_POST['keterangan_status']) : null;
 $user    = mysqli_real_escape_string($con, $_SESSION['userapp']);
 
-$allowed = ['Ready','Tidak Produksi','Tidak ada Stok','Rencana Produksi'];
+$allowed = ['Ready','Tidak Produksi','Tidak ada Stok','Rencana Produksi','Lewat Jadwal Produksi'];
 if (!in_array($_POST['status_barang'], $allowed, true)) { echo json_encode(['success'=>false,'message'=>'Status tidak valid']); exit; }
 
 $setKet = ($ket !== null && $ket !== '') ? ", t.keterangan_status = '$ket'" : "";

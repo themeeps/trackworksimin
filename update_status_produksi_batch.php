@@ -17,7 +17,7 @@ $thn    = isset($_POST['tahun']) ? intval($_POST['tahun']) : 0;
 $itemsJ = isset($_POST['items']) ? $_POST['items'] : '';
 $user   = mysqli_real_escape_string($con, $_SESSION['userapp']);
 
-$allowed = ['Ready','Tidak Produksi','Tidak ada Stok','Rencana Produksi'];
+$allowed = ['Ready','Tidak Produksi','Tidak ada Stok','Rencana Produksi','Lewat Jadwal Produksi'];
 if (!in_array($status, $allowed, true)) { echo json_encode(['success'=>false,'message'=>'Status tidak valid']); exit; }
 if ($bln === '' || $thn === 0)         { echo json_encode(['success'=>false,'message'=>'Bulan/Tahun kosong']); exit; }
 
