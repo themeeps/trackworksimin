@@ -2,8 +2,8 @@
 
 include "config.php";
 
-$jml_forecast   = $_POST['jml_forecast'];
-$id             = $_POST['hidden_id'];
+$jml_forecast   = isset($_POST['jml_forecast']) ? $_POST['jml_forecast'] : array();
+$id             = (isset($_POST['hidden_id']) && is_array($_POST['hidden_id'])) ? $_POST['hidden_id'] : array(); // guard PHP 8: count(null) = TypeError (fatal)
 
 for($count = 0; $count < count($id); $count++){
     $query = "UPDATE tbl_po_transaksi SET jml_forecast=? WHERE id_po_transaksi=?";

@@ -11,8 +11,8 @@ header('Content-Type: application/json');
 $bulan = isset($_POST['bulan']) ? mysqli_real_escape_string($con, $_POST['bulan']) : '';
 $tahun = isset($_POST['tahun']) ? mysqli_real_escape_string($con, $_POST['tahun']) : '';
 $tujuan = isset($_POST['tujuan']) ? mysqli_real_escape_string($con, $_POST['tujuan']) : '';
-$customer = isset($_POST['customer']) ? $_POST['customer'] : array();
-$user_created = isset($_POST['user_created']) ? $_POST['user_created'] : array();
+$customer = (isset($_POST['customer']) && is_array($_POST['customer'])) ? $_POST['customer'] : array(); // guard PHP 8: array_filter/in_array butuh array
+$user_created = (isset($_POST['user_created']) && is_array($_POST['user_created'])) ? $_POST['user_created'] : array();
 $outstanding_less = isset($_POST['outstanding_less']) ? mysqli_real_escape_string($con, $_POST['outstanding_less']) : '';
 
 // DataTables parameters

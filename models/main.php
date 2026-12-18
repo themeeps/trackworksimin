@@ -1322,6 +1322,7 @@ class database
 		
 		$lastId = mysqli_insert_id($con); 
 
+		$motif = is_array($motif) ? $motif : array(); // guard PHP 8: array_unique/count(null) = TypeError (fatal)
 		$dataArrayMotif = array_unique($motif);
 
 		for($i=0;$i<count($dataArrayMotif);$i++) {
@@ -1354,6 +1355,7 @@ class database
 		
 		$lastId = mysqli_query($con, "DELETE FROM tbl_forecast_detail WHERE id_forecast = '$kode'"); 
 
+		$motif = is_array($motif) ? $motif : array(); // guard PHP 8: array_unique/count(null) = TypeError (fatal)
 		$dataArrayMotif = array_unique($motif);
 
 		for($i=0;$i<count($dataArrayMotif);$i++) {
@@ -1846,6 +1848,8 @@ AND a.kwalitas = 'Eco' AND a.plant = b.plant AND a.id_po_detail = b.id_po_detail
 
 		$log = mysqli_query($con,"INSERT INTO log VALUES(null,'$username_ip','$waktuini','SIMPAN PO $username_ip');");
 
+		$id_barang = is_array($id_barang) ? $id_barang : array(); // guard PHP 8: count(null) = TypeError (fatal)
+		$add = false; // default bila tidak ada item
 		for($i=0;$i<count($id_barang);$i++) {
 
 			if($jml_forecast[$i] !== '0' || $jml_po[$i] !== '0') {
@@ -1901,6 +1905,8 @@ AND a.kwalitas = 'Eco' AND a.plant = b.plant AND a.id_po_detail = b.id_po_detail
 		$waktuini 		= date("Y-m-d H:i:s");
 		$username_ip	= "$_SESSION[userapp]";
 
+		$motif = is_array($motif) ? $motif : array(); // guard PHP 8: count(null) = TypeError (fatal)
+		$add = false; // default bila tidak ada motif dikirim
 		for($i=0;$i<count($motif);$i++) {
 
 			$barang = mysqli_query($con,"SELECT a.nmr_seri,b.nama_warna,c.nama_ukuran,d.nama_tipe FROM tbl_barang a INNER JOIN tbl_warna b ON a.id_warna = b.id_warna INNER JOIN tbl_ukuran c ON a.id_ukuran = c.id_ukuran INNER JOIN tbl_tipe d ON a.id_tipe = d.id_tipe WHERE id_barang = '$motif[$i]'");
