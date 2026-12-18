@@ -11,6 +11,22 @@ $satuan = isset($_GET['satuan']) ? $_GET['satuan'] : 'Dus';
 $region = isset($_GET['region']) && $_GET['region'] !== '' ? explode(',', $_GET['region']) : [];
 $daerah = isset($_GET['daerah']) && $_GET['daerah'] !== '' ? explode(',', $_GET['daerah']) : [];
 $brand  = isset($_GET['brand'])  && $_GET['brand']  !== '' ? explode(',', $_GET['brand'])  : [];
+// Filter user_created
+$user_created = isset($_GET['user_created']) && $_GET['user_created'] !== ''
+    ? explode(',', $_GET['user_created'])
+    : [];
+
+$user_created = array_map('trim', $user_created);
+
+$whereUserCreatedPO = '';
+
+if (!empty($user_created) && !in_array('all', $user_created)) {
+    $userCreatedQuery = array_map(function($v) use ($con) {
+        return "'" . mysqli_real_escape_string($con, $v) . "'";
+    }, $user_created);
+
+    $whereUserCreatedPO = " AND a.user_created IN (" . implode(',', $userCreatedQuery) . ") ";
+}
 
 // kumpulkan kondisi region + daerah ke satu array
 $conds = [];
@@ -62,28 +78,37 @@ $bln_angka = $bulan_konversi ?: 0;
 
 // Ambil cabang
 $cabang = [];
-$q_cabang = mysqli_query($con, "SELECT DISTINCT c.kode_cabang, c.nama_cabang 
-    FROM tbl_po_detail a 
-    LEFT JOIN tbl_cabang c ON a.daerah = c.kode_cabang 
-    $whereRegionDaerah 
-    AND a.tujuan = 'GUDANG' 
-    AND a.bln_po = '$bln' AND a.thn_po = '$thn'");
+
+$q_cabang = mysqli_query($con, "SELECT DISTINCT c.kode_cabang, c.nama_cabang
+    FROM tbl_po_detail a
+    LEFT JOIN tbl_cabang c ON a.daerah = c.kode_cabang
+    $whereRegionDaerah
+    AND a.tujuan = 'GUDANG'
+    AND a.bln_po = '$bln' AND a.thn_po = '$thn'
+    $whereUserCreatedPO
+");
+
 while($r = mysqli_fetch_assoc($q_cabang)) {
     $cabang[] = $r;
 }
 
 $cabang_blk = [];
+
 $q_cabang_blk = mysqli_query($con, "SELECT DISTINCT c.kode_cabang, c.nama_cabang 
     FROM tbl_po_detail a 
     LEFT JOIN tbl_cabang c ON a.daerah = c.kode_cabang 
     $whereRegionDaerah 
     AND a.tujuan = 'BLK' 
-    AND a.bln_po = '$bln' AND a.thn_po = '$thn'");
+    AND a.bln_po = '$bln' AND a.thn_po = '$thn'
+    $whereUserCreatedPO
+");
+
 while($rr = mysqli_fetch_assoc($q_cabang_blk)) {
     $cabang_blk[] = $rr;
 }
 
 $cabang_all = [];
+
 $q_cabang_all = mysqli_query($con, "SELECT kode_cabang, nama_cabang FROM (
     SELECT DISTINCT c.kode_cabang, c.nama_cabang 
     FROM tbl_po_detail a 
@@ -91,6 +116,7 @@ $q_cabang_all = mysqli_query($con, "SELECT kode_cabang, nama_cabang FROM (
     $whereRegionDaerah 
     AND a.tujuan = 'GUDANG' 
     AND a.bln_po = '$bln' AND a.thn_po = '$thn'
+    $whereUserCreatedPO
 
     UNION ALL
 
@@ -100,9 +126,12 @@ $q_cabang_all = mysqli_query($con, "SELECT kode_cabang, nama_cabang FROM (
     $whereRegionDaerah 
     AND a.tujuan = 'BLK' 
     AND a.bln_po = '$bln' AND a.thn_po = '$thn'
+    $whereUserCreatedPO
     ) AS X
     GROUP BY nama_cabang
-    ORDER BY nama_cabang ASC");
+    ORDER BY nama_cabang ASC
+");
+
 while($rrr = mysqli_fetch_assoc($q_cabang_all)) {
     $cabang_all[] = $rrr;
 }
@@ -238,13 +267,15 @@ while ($u = mysqli_fetch_array($q_ukuran)) {
         $q_real = mysqli_query($con, "SELECT IFNULL(SUM($sqlSatuan),0) AS realisasi FROM tbl_po_detail a 
             LEFT JOIN tbl_po_realisasi b ON a.id_po_detail = b.id_po_detail 
             WHERE a.daerah = '$kode_cb' AND a.bln_po = '$bln' AND a.thn_po = '$thn' 
-            AND a.tujuan = 'GUDANG' AND b.ukuran = '$ukuran'");
+            AND a.tujuan = 'GUDANG' AND b.ukuran = '$ukuran'
+            $whereUserCreatedPO");
         $real = (int)mysqli_fetch_assoc($q_real)['realisasi'];
 
         $q_po = mysqli_query($con, "SELECT IFNULL(SUM($sqlSatuan2),0) AS po FROM tbl_po_detail a 
             LEFT JOIN tbl_po_transaksi_detail b ON a.id_po_detail = b.id_po_detail 
             WHERE a.daerah = '$kode_cb' AND a.bln_po = '$bln' AND a.thn_po = '$thn' 
-            AND a.tujuan = 'GUDANG' AND b.ukuran = '$ukuran'");
+            AND a.tujuan = 'GUDANG' AND b.ukuran = '$ukuran'
+            $whereUserCreatedPO ");
         $po = (int)mysqli_fetch_assoc($q_po)['po'];
 
         $selisih = $real - $po;
@@ -364,6 +395,7 @@ $q_ukuran_blk = mysqli_query($con, "SELECT ukuran FROM (
     AND a.thn_po = '$thn'
     AND a.tujuan = 'BLK'
     $whereBrandC
+    $whereUserCreatedPO
 
     UNION ALL 
 
@@ -375,6 +407,7 @@ $q_ukuran_blk = mysqli_query($con, "SELECT ukuran FROM (
     AND a.thn_po = '$thn'
     AND a.tujuan = 'BLK'
     $whereBrandC
+    $whereUserCreatedPO
     ) X
     GROUP BY ukuran
     ORDER BY ukuran ASC");
@@ -401,7 +434,9 @@ while ($uu = mysqli_fetch_array($q_ukuran_blk)) {
         AND a.bln_po = '$bln' 
         AND a.thn_po = '$thn' 
         AND a.tujuan = 'BLK' 
-        AND b.ukuran = '$ukuran'");
+        AND b.ukuran = '$ukuran'
+        $whereUserCreatedPO
+        ");
 
         $po_blk = (int) mysqli_fetch_assoc($q_po_blk)['po_blk'];
 
@@ -413,7 +448,9 @@ while ($uu = mysqli_fetch_array($q_ukuran_blk)) {
         AND a.bln_po = '$bln' 
         AND a.thn_po = '$thn' 
         AND a.tujuan = 'BLK' 
-        AND b.ukuran = '$ukuran'");
+        AND b.ukuran = '$ukuran'
+        $whereUserCreatedPO
+        ");
 
         $realisasi_blk = (int) mysqli_fetch_assoc($q_realisasi_blk)['realisasi_blk'];
 
@@ -557,6 +594,7 @@ $q_ukuran_all = mysqli_query($con, "SELECT ukuran FROM (
     WHERE a.bln_po = '$bln' 
     AND a.thn_po = '$thn'
     $whereBrandC
+    $whereUserCreatedPO
 
     UNION ALL 
 
@@ -567,6 +605,7 @@ $q_ukuran_all = mysqli_query($con, "SELECT ukuran FROM (
     WHERE a.bln_po = '$bln' 
     AND a.thn_po = '$thn'
     $whereBrandC
+    $whereUserCreatedPO
     ) X
     GROUP BY ukuran
     ORDER BY ukuran ASC");
@@ -595,6 +634,7 @@ while ($uuu = mysqli_fetch_array($q_ukuran_all)) {
         AND a.thn_po = '$thn' 
         AND a.tujuan = 'GUDANG' 
         AND b.ukuran = '$ukuran'
+        $whereUserCreatedPO
 
         UNION ALL
 
@@ -606,6 +646,7 @@ while ($uuu = mysqli_fetch_array($q_ukuran_all)) {
         AND a.thn_po = '$thn' 
         AND a.tujuan = 'BLK' 
         AND b.ukuran = '$ukuran'
+        $whereUserCreatedPO
         ) AS X");
 
         $po_all = (int) mysqli_fetch_assoc($q_po_all)['po_all'];
@@ -620,6 +661,7 @@ while ($uuu = mysqli_fetch_array($q_ukuran_all)) {
         AND a.thn_po = '$thn' 
         AND a.tujuan = 'GUDANG' 
         AND b.ukuran = '$ukuran'
+        $whereUserCreatedPO
 
         UNION ALL
 
@@ -631,6 +673,7 @@ while ($uuu = mysqli_fetch_array($q_ukuran_all)) {
         AND a.thn_po = '$thn' 
         AND a.tujuan = 'BLK' 
         AND b.ukuran = '$ukuran'
+        $whereUserCreatedPO
         ) AS X");
 
         $realisasi_all = (int) mysqli_fetch_assoc($q_realisasi_all)['realisasi_all'];

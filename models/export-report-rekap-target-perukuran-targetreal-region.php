@@ -3,14 +3,40 @@ require_once "../Classes/PHPExcel.php";
 include "../config.php";
 include "../fungsi.php";
 
+
+
 $bln    = isset($_GET['bln']) ? $_GET['bln'] : '';
 $thn    = isset($_GET['thn']) ? $_GET['thn'] : date('Y');
 $satuan = isset($_GET['satuan']) ? $_GET['satuan'] : 'Dus';
 
 // terima string koma -> jadikan array
-$region = isset($_GET['region']) && $_GET['region'] !== '' ? explode(',', $_GET['region']) : [];
-$daerah = isset($_GET['daerah']) && $_GET['daerah'] !== '' ? explode(',', $_GET['daerah']) : [];
-$brand  = isset($_GET['brand'])  && $_GET['brand']  !== '' ? explode(',', $_GET['brand'])  : [];
+$region         = isset($_GET['region']) && $_GET['region'] !== '' ? explode(',', $_GET['region']) : [];
+$daerah         = isset($_GET['daerah']) && $_GET['daerah'] !== '' ? explode(',', $_GET['daerah']) : [];
+$brand          = isset($_GET['brand'])  && $_GET['brand']  !== '' ? explode(',', $_GET['brand'])  : [];
+$user_created = isset($_GET['user_created']) && $_GET['user_created'] !== '' ? explode(',', $_GET['user_created']) : [];
+
+$user_created = array_map('trim', $user_created);
+
+$whereUserCreatedPO = '';
+$whereUserCreatedPOA = '';
+$whereUserCreatedTarget = '';
+$whereUserCreatedTargetA = '';
+$whereUserCreatedTargetB = '';
+
+if (!empty($user_created) && !in_array('all', $user_created)) {
+    $userCreatedQuery = array_map(function($v) use ($con) {
+        return "'" . mysqli_real_escape_string($con, $v) . "'";
+    }, $user_created);
+
+    // Filter tbl_po_detail
+    $whereUserCreatedPO = " AND user_created IN (" . implode(',', $userCreatedQuery) . ") ";
+    $whereUserCreatedPOA = " AND a.user_created IN (" . implode(',', $userCreatedQuery) . ") ";
+
+    // Filter tbl_target
+    $whereUserCreatedTarget = " AND user_created IN (" . implode(',', $userCreatedQuery) . ") ";
+    $whereUserCreatedTargetA = " AND a.user_created IN (" . implode(',', $userCreatedQuery) . ") ";
+    $whereUserCreatedTargetB = " AND a.user_created IN (" . implode(',', $userCreatedQuery) . ") ";
+}
 
 // kumpulkan kondisi region + daerah ke satu array
 $conds = [];
@@ -75,94 +101,86 @@ $bulan = [
 
 $bln_angka = isset($bulan[$bln]) ? $bulan[$bln] : 0;
 
-// Ambil cabang
+// Ambil cabang GUDANG berdasarkan user yang dipilih
 $cabang = [];
-$q_cabang = mysqli_query($con, "SELECT DISTINCT c.kode_cabang, c.nama_cabang FROM tbl_cabang c INNER JOIN (
-    SELECT daerah
-    FROM tbl_po_detail
-    WHERE tujuan = 'GUDANG'
-    AND bln_po = '$bln'
-    AND thn_po = '$thn'
 
-    UNION ALL
+$q_cabang = mysqli_query($con, "
+    SELECT DISTINCT c.kode_cabang, c.nama_cabang
+    FROM tbl_cabang c
+    INNER JOIN (
+        SELECT DISTINCT daerah AS kode_cabang
+        FROM tbl_po_detail
+        WHERE tujuan = 'GUDANG'
+        AND bln_po = '$bln'
+        AND thn_po = '$thn'
+        $whereUserCreatedPO
 
-    SELECT b.kode_cabang AS daerah
-    FROM tbl_target a
-    LEFT JOIN tbl_cabang b ON a.`nm_cabang` = b.nama_cabang
-    WHERE a.bulan = '$bln_angka'
-    AND a.tahun = '$thn'
-    AND a.tujuan = 'GUDANG'
-    GROUP BY b.kode_cabang
-) x ON c.kode_cabang = x.daerah 
-$whereRegionDaerah
-ORDER BY c.nama_cabang ASC");
-while($r = mysqli_fetch_assoc($q_cabang)) {
+        UNION
+
+        SELECT DISTINCT cb.kode_cabang
+        FROM tbl_target t
+        LEFT JOIN tbl_cabang cb
+            ON t.nm_cabang = cb.nama_cabang
+        WHERE t.bulan = '$bln_angka'
+        AND t.tahun = '$thn'
+        AND t.tujuan = 'GUDANG'
+        $whereUserCreatedTarget
+    ) x ON c.kode_cabang = x.kode_cabang
+
+    $whereRegionDaerah
+
+    ORDER BY c.nama_cabang ASC
+");
+
+if (!$q_cabang) {
+    die("Query cabang Gudang gagal: " . mysqli_error($con));
+}
+
+while ($r = mysqli_fetch_assoc($q_cabang)) {
     $cabang[] = $r;
 }
 
+// Ambil cabang BLK berdasarkan user yang dipilih
 $cabang_blk = [];
-$q_cabang_blk = mysqli_query($con, "SELECT DISTINCT c.kode_cabang, c.nama_cabang FROM tbl_cabang c INNER JOIN (
-    SELECT daerah
-    FROM tbl_po_detail
-    WHERE tujuan = 'BLK'
-    AND bln_po = '$bln'
-    AND thn_po = '$thn'
 
-    UNION ALL
+$q_cabang_blk = mysqli_query($con, "
+    SELECT DISTINCT c.kode_cabang, c.nama_cabang
+    FROM tbl_cabang c
+    INNER JOIN (
+        SELECT DISTINCT daerah
+        FROM tbl_po_detail
+        WHERE tujuan = 'BLK'
+        AND bln_po = '$bln'
+        AND thn_po = '$thn'
+        $whereUserCreatedPO
+    ) x ON c.kode_cabang = x.daerah
+    $whereRegionDaerah
+    ORDER BY c.nama_cabang ASC
+");
 
-    SELECT b.kode_cabang AS daerah
-    FROM tbl_target_blk a
-    LEFT JOIN tbl_customer b ON a.`id_customer` = b.id_customer
-    WHERE a.bulan = '$bln_angka'
-    AND a.tahun = '$thn'
-    AND a.tujuan = 'BLK'
-    GROUP BY b.kode_cabang
-) x ON c.kode_cabang = x.daerah
-$whereRegionDaerah 
-ORDER BY c.nama_cabang ASC");
-while($rr = mysqli_fetch_assoc($q_cabang_blk)) {
+while ($rr = mysqli_fetch_assoc($q_cabang_blk)) {
     $cabang_blk[] = $rr;
 }
 
+// Ambil cabang ALL berdasarkan user yang dipilih (GUDANG + BLK)
 $cabang_all = [];
-$q_cabang_all = mysqli_query($con, "SELECT DISTINCT c.kode_cabang, c.nama_cabang FROM tbl_cabang c INNER JOIN (
-    SELECT daerah
-    FROM tbl_po_detail
-    WHERE tujuan = 'GUDANG'
-    AND bln_po = '$bln'
-    AND thn_po = '$thn'
 
-    UNION ALL
+$q_cabang_all = mysqli_query($con, "
+    SELECT DISTINCT c.kode_cabang, c.nama_cabang
+    FROM tbl_cabang c
+    INNER JOIN (
+        SELECT DISTINCT daerah
+        FROM tbl_po_detail
+        WHERE bln_po = '$bln'
+        AND thn_po = '$thn'
+        AND tujuan IN ('GUDANG', 'BLK')
+        $whereUserCreatedPO
+    ) x ON c.kode_cabang = x.daerah
+    $whereRegionDaerah
+    ORDER BY c.nama_cabang ASC
+");
 
-    SELECT daerah
-    FROM tbl_po_detail
-    WHERE tujuan = 'BLK'
-    AND bln_po = '$bln'
-    AND thn_po = '$thn'
-
-    UNION ALL
-
-    SELECT b.kode_cabang AS daerah
-    FROM tbl_target a
-    LEFT JOIN tbl_cabang b ON a.`nm_cabang` = b.nama_cabang
-    WHERE a.bulan = '$bln_angka'
-    AND a.tahun = '$thn'
-    AND a.tujuan = 'GUDANG'
-    GROUP BY b.kode_cabang
-
-    UNION ALL
-
-    SELECT b.kode_cabang AS daerah
-    FROM tbl_target_blk a
-    LEFT JOIN tbl_customer b ON a.`id_customer` = b.id_customer
-    WHERE a.bulan = '$bln_angka'
-    AND a.tahun = '$thn'
-    AND a.tujuan = 'BLK'
-    GROUP BY b.kode_cabang
-) x ON c.kode_cabang = x.daerah
-$whereRegionDaerah 
-ORDER BY c.nama_cabang ASC");
-while($rrr = mysqli_fetch_assoc($q_cabang_all)) {
+while ($rrr = mysqli_fetch_assoc($q_cabang_all)) {
     $cabang_all[] = $rrr;
 }
 
@@ -283,6 +301,7 @@ $q_ukuran = mysqli_query($con, "SELECT ukuran FROM (
     AND a.thn_po = '$thn'
     AND a.tujuan = 'GUDANG'
     $whereBrandC
+    $whereUserCreatedPOA
 
     UNION ALL 
 
@@ -316,13 +335,22 @@ while ($u = mysqli_fetch_array($q_ukuran)) {
         $q_real = mysqli_query($con, "SELECT IFNULL(SUM($sqlSatuan),0) AS realisasi FROM tbl_po_detail a 
             LEFT JOIN tbl_po_realisasi b ON a.id_po_detail = b.id_po_detail 
             WHERE a.daerah = '$kode_cb' AND a.bln_po = '$bln' AND a.thn_po = '$thn' 
-            AND a.tujuan = 'GUDANG' AND b.ukuran = '$ukuran'");
+            AND a.tujuan = 'GUDANG' AND b.ukuran = '$ukuran'
+            $whereUserCreatedPOA");
         $real = (int)mysqli_fetch_assoc($q_real)['realisasi'];
 
-        $q_target = mysqli_query($con, "SELECT IFNULL(SUM(qty),0) AS target FROM tbl_target 
-            WHERE nm_cabang = '$nama_cb' AND bulan = '$bln_angka' AND tahun = '$thn' 
-            AND nama_ukuran = '$ukuran' AND tujuan = 'GUDANG'");
-        $target = (int)mysqli_fetch_assoc($q_target)['target'];
+        $sql_target = "SELECT IFNULL(SUM(qty), 0) AS target
+            FROM tbl_target
+            WHERE nm_cabang = '$nama_cb'
+            AND bulan = '$bln_angka'
+            AND tahun = '$thn'
+            AND UPPER(nama_ukuran) = UPPER('$ukuran')
+            AND LOWER(tujuan) = 'gudang'";
+
+        $q_target = mysqli_query($con, $sql_target);
+
+        $result_target = mysqli_fetch_assoc($q_target);
+        $target = (int) ($result_target['target'] ?? 0);
 
         $selisih = $real - $target;
 
@@ -334,7 +362,7 @@ while ($u = mysqli_fetch_array($q_ukuran)) {
         $total_target += $target;
     }
 
-    $total_selisih = $total_target - $total_real;
+    $total_selisih = $total_real - $total_target;
     $sheet->setCellValueByColumnAndRow($col++, $row, $total_target ?: "-");
     $sheet->setCellValueByColumnAndRow($col++, $row, $total_real ?: "-");
     $sheet->setCellValueByColumnAndRow($col++, $row, $total_selisih ?: "-");
@@ -443,7 +471,8 @@ $q_ukuran_blk = mysqli_query($con, "SELECT ukuran FROM (
     AND a.thn_po = '$thn'
     AND a.tujuan = 'BLK'
     $whereBrandC
-
+    $whereUserCreatedPOA
+    
     UNION ALL 
 
     SELECT DISTINCT a.nama_ukuran AS ukuran 
@@ -494,11 +523,12 @@ while ($uu = mysqli_fetch_array($q_ukuran_blk)) {
         AND a.bln_po = '$bln' 
         AND a.thn_po = '$thn' 
         AND a.tujuan = 'BLK' 
-        AND b.ukuran = '$ukuran'");
+        AND b.ukuran = '$ukuran'
+        $whereUserCreatedPOA");
 
         $realisasi_blk = (int) mysqli_fetch_assoc($q_realisasi_blk)['realisasi_blk'];
 
-        $selisih_blk = $target_blk - $realisasi_blk;
+        $selisih_blk = $realisasi_blk - $target_blk;
 
         $sheet->setCellValueByColumnAndRow($col++, $row, $target_blk ?: "-");
         $sheet->setCellValueByColumnAndRow($col++, $row, $realisasi_blk ?: "-");
@@ -508,7 +538,7 @@ while ($uu = mysqli_fetch_array($q_ukuran_blk)) {
         $total_realisasi_blk += $realisasi_blk;
     }
 
-    $total_selisih_blk = $total_target_blk - $total_realisasi_blk;
+    $total_selisih_blk = $total_realisasi_blk - $total_target_blk;
 
     $sheet->setCellValueByColumnAndRow($col++, $row, $total_target_blk ?: "-");
     $sheet->setCellValueByColumnAndRow($col++, $row, $total_realisasi_blk ?: "-");
@@ -638,6 +668,7 @@ $q_ukuran_all = mysqli_query($con, "SELECT ukuran FROM (
     WHERE a.bln_po = '$bln' 
     AND a.thn_po = '$thn'
     $whereBrandC
+    $whereUserCreatedPOA
 
     UNION ALL 
 
@@ -712,6 +743,7 @@ while ($uuu = mysqli_fetch_array($q_ukuran_all)) {
         AND a.thn_po = '$thn' 
         AND a.tujuan = 'GUDANG' 
         AND b.ukuran = '$ukuran'
+        $whereUserCreatedPOA
 
         UNION ALL
 
@@ -723,11 +755,12 @@ while ($uuu = mysqli_fetch_array($q_ukuran_all)) {
         AND a.thn_po = '$thn' 
         AND a.tujuan = 'BLK' 
         AND b.ukuran = '$ukuran'
+        $whereUserCreatedPOA
         ) AS X");
 
         $realisasi_all = (int) mysqli_fetch_assoc($q_realisasi_all)['realisasi_all'];
 
-        $selisih_all = $target_all - $realisasi_all;
+        $selisih_all = $realisasi_all - $target_all;
 
         $sheet->setCellValueByColumnAndRow($col++, $row, $target_all ?: "-");
         $sheet->setCellValueByColumnAndRow($col++, $row, $realisasi_all ?: "-");
@@ -737,7 +770,7 @@ while ($uuu = mysqli_fetch_array($q_ukuran_all)) {
         $total_realisasi_all += $realisasi_all;
     }
 
-    $total_selisih_all = $total_target_all - $total_realisasi_all;
+    $total_selisih_all = $total_realisasi_all - $total_target_all;
 
     $sheet->setCellValueByColumnAndRow($col++, $row, $total_target_all ?: "-");
     $sheet->setCellValueByColumnAndRow($col++, $row, $total_realisasi_all ?: "-");

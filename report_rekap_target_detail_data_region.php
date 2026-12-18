@@ -11,6 +11,40 @@ $thn            = $_GET['tahun'];
 $brand          = isset($_GET['brand']) ? $_GET['brand'] : [];
 $region         = isset($_GET['region']) ? $_GET['region'] : [];
 $daerah         = isset($_GET['daerah']) ? $_GET['daerah'] : []; 
+$user_created   = isset($_GET['user_created']) ? $_GET['user_created'] : [];
+
+
+// FILTER USER CREATED KHUSUS TARGET GUDANG
+$whereUserCreatedTarget = '';
+
+$userCreatedRaw = isset($_GET['user_created'])
+    ? $_GET['user_created']
+    : [];
+
+if (!is_array($userCreatedRaw)) {
+    $userCreatedRaw = explode(',', $userCreatedRaw);
+}
+
+$userCreatedRaw = array_map('trim', $userCreatedRaw);
+$userCreatedRaw = array_filter($userCreatedRaw);
+
+if (
+    !empty($userCreatedRaw) &&
+    !in_array('all', $userCreatedRaw)
+) {
+    $userCreatedTargetList = array_map(function ($v) use ($con) {
+        return "'" . mysqli_real_escape_string($con, $v) . "'";
+    }, $userCreatedRaw);
+
+    $whereUserCreatedTarget = "
+        AND EXISTS (
+            SELECT 1
+            FROM tbl_po_detail p
+            WHERE p.daerah = c.kode_cabang
+              AND p.user_created IN (" . implode(',', $userCreatedTargetList) . ")
+        )
+    ";
+}
 
 if (in_array('all', $region) || empty($region)) {
     $whereRegion = "";
@@ -82,6 +116,27 @@ if (in_array('all', $brand) || empty($brand)) {
     $whereBrand_B = " AND u.kategori IN (" . implode(",", $brand) . ") ";
     $whereBrand_C = " AND u.kategori IN (" . implode(",", $brand) . ") ";
     $whereBrand_D = " AND u.kategori IN (" . implode(",", $brand) . ") ";
+}
+
+// FILTER USER CREATED
+if (empty($user_created) || in_array('all', $user_created)) {
+    $whereUserCreated = "";
+    $whereUserCreated_A = "";
+    $whereUserCreated_B = "";
+    $whereUserCreated_C = "";
+    $whereUserCreated_D = "";
+} else {
+
+    $user_created = array_map(function ($v) use ($con) {
+        return "'" . mysqli_real_escape_string($con, $v) . "'";
+    }, $user_created);
+
+    $userCreatedList = implode(",", $user_created);
+    $whereUserCreated = " AND a.user_created IN ($userCreatedList) ";
+    $whereUserCreated_A = " AND d.user_created IN ($userCreatedList) ";
+    $whereUserCreated_B = " AND a.user_created IN ($userCreatedList) ";
+    $whereUserCreated_C = " AND d.user_created IN ($userCreatedList) ";
+    $whereUserCreated_D = " AND a.user_created IN ($userCreatedList) ";
 }
 
 if($bln == 'Januari'){
@@ -169,6 +224,7 @@ $sql = "SELECT tujuan, total_qty_target, total_qty_target_blk, 0 AS total_qty_ta
         $whereRegion
         $whereDaerah
         $whereBrand
+        $whereUserCreated
         GROUP BY a.tujuan
     ) AS b ON a.tujuan = b.tujuan LEFT JOIN (
         SELECT a.tujuan, $sql_satuan2
@@ -180,6 +236,7 @@ $sql = "SELECT tujuan, total_qty_target, total_qty_target_blk, 0 AS total_qty_ta
         $whereRegion
         $whereDaerah
         $whereBrand
+        $whereUserCreated
         GROUP BY a.tujuan
     ) AS c ON a.tujuan = c.tujuan LEFT JOIN (
         SELECT a.tujuan, COALESCE(SUM(a.qty), 0) AS total_qty_target
@@ -190,6 +247,7 @@ $sql = "SELECT tujuan, total_qty_target, total_qty_target_blk, 0 AS total_qty_ta
         $whereRegion
         $whereDaerah2
         $whereBrand
+        $whereUserCreatedTarget
         GROUP BY a.tujuan
     ) AS d ON a.tujuan = d.tujuan LEFT JOIN (
         SELECT a.tujuan, SUM(ROUND(CAST(a.qty AS DECIMAL(20,2)), 0)) AS total_qty_target_blk
@@ -201,6 +259,7 @@ $sql = "SELECT tujuan, total_qty_target, total_qty_target_blk, 0 AS total_qty_ta
         $whereRegion
         $whereDaerah2
         $whereBrand
+        $whereUserCreatedTarget
         GROUP BY a.tujuan
     ) AS e ON a.tujuan = e.tujuan
 ) AS main
@@ -224,6 +283,7 @@ SELECT 'ALL' AS tujuan, 0 AS total_qty_target, 0 AS total_qty_target_blk, SUM(to
         $whereRegion 
         $whereDaerah
         $whereBrand
+        $whereUserCreated
         GROUP BY a.tujuan
     ) AS b ON a.tujuan = b.tujuan LEFT JOIN (
         SELECT a.tujuan, $sql_satuan2
@@ -235,6 +295,7 @@ SELECT 'ALL' AS tujuan, 0 AS total_qty_target, 0 AS total_qty_target_blk, SUM(to
         $whereRegion 
         $whereDaerah
         $whereBrand
+        $whereUserCreated
         GROUP BY a.tujuan
     ) AS c ON a.tujuan = c.tujuan LEFT JOIN (
         SELECT a.tujuan, COALESCE(SUM(a.qty), 0) AS total_qty_target
@@ -245,6 +306,7 @@ SELECT 'ALL' AS tujuan, 0 AS total_qty_target, 0 AS total_qty_target_blk, SUM(to
         $whereRegion
         $whereDaerah2
         $whereBrand
+        $whereUserCreatedTarget
         GROUP BY a.tujuan
     ) AS d ON a.tujuan = d.tujuan LEFT JOIN (
         SELECT a.tujuan, SUM(ROUND(CAST(a.qty AS DECIMAL(20,2)), 0)) AS total_qty_target_blk
@@ -256,6 +318,7 @@ SELECT 'ALL' AS tujuan, 0 AS total_qty_target, 0 AS total_qty_target_blk, SUM(to
         $whereRegion 
         $whereDaerah2
         $whereBrand
+        $whereUserCreatedTarget
 	GROUP BY a.tujuan
     ) AS e ON a.tujuan = e.tujuan
 ) AS sub";
@@ -290,6 +353,7 @@ if($satuan == 'Dus') {
                 $whereRegion_A
                 $whereDaerah_A
                 $whereBrand_A
+                $whereUserCreated_A
                 GROUP BY d.daerah
             ) AS a ON c.kode_cabang = a.daerah LEFT JOIN (
                 -- PO
@@ -304,6 +368,7 @@ if($satuan == 'Dus') {
                 $whereRegion_A
                 $whereDaerah_A
                 $whereBrand_A
+                $whereUserCreated_A
                 GROUP BY d.daerah
             ) AS b ON c.kode_cabang = b.daerah LEFT JOIN (
                 -- TARGET
@@ -317,6 +382,7 @@ if($satuan == 'Dus') {
                 $whereRegion_A
                 $whereDaerah_A2
                 $whereBrand_A
+                $whereUserCreatedTarget
                 GROUP BY c.kode_cabang
             ) AS t ON c.kode_cabang = t.kode_cabang LEFT JOIN (
                 SELECT t.tujuan, c.kode_cabang, c.nama_cabang, SUM(ROUND(CAST(t.qty AS DECIMAL(20,2)), 0)) AS total_qty_target_blk
@@ -330,6 +396,7 @@ if($satuan == 'Dus') {
                 $whereRegion_A
                 $whereDaerah_A2
                 $whereBrand_A
+                $whereUserCreatedTarget
                 GROUP BY b.kode_cabang
             ) AS u ON c.kode_cabang = u.kode_cabang 
             WHERE (IFNULL(a.total_real, 0) > 0 OR IFNULL(b.total_po, 0) > 0 OR IFNULL(t.total_qty_target, 0) > 0 OR IFNULL(u.total_qty_target_blk, 0) > 0)
@@ -359,6 +426,7 @@ if($satuan == 'Dus') {
                         $whereRegion_B
                         $whereDaerah_B
                         $whereBrand_B
+                        $whereUserCreated_B
                         GROUP BY a.daerah
                     ) AS a ON c.kode_cabang = a.daerah LEFT JOIN (
                         SELECT a.daerah, SUM(b.jml_po) AS total_po
@@ -372,6 +440,7 @@ if($satuan == 'Dus') {
                         $whereRegion_B
                         $whereDaerah_B
                         $whereBrand_B
+                        $whereUserCreated_B
                         GROUP BY a.daerah
                     ) AS b ON c.kode_cabang = b.daerah LEFT JOIN (
                         SELECT t.nm_cabang, SUM(t.qty) AS total_qty_target
@@ -384,6 +453,7 @@ if($satuan == 'Dus') {
                         $whereRegion_B
                         $whereDaerah_B2
                         $whereBrand_B
+                        $whereUserCreatedTarget
                         GROUP BY t.nm_cabang
                     ) AS t ON c.nama_cabang = t.nm_cabang LEFT JOIN (
                         SELECT t.tujuan, c.kode_region, c.kode_cabang, c.nama_cabang, SUM(ROUND(CAST(t.qty AS DECIMAL(20,2)), 0)) AS total_qty_target_blk
@@ -397,6 +467,7 @@ if($satuan == 'Dus') {
                         $whereRegion_B
                         $whereDaerah_B2
                         $whereBrand_B
+                        $whereUserCreatedTarget                                                                   
                         GROUP BY b.kode_cabang
                     ) AS u ON c.kode_cabang = u.kode_cabang
                     WHERE c.kode_region = '$nestedRow[kode_region]'
@@ -624,6 +695,7 @@ if($satuan == 'Dus') {
                 $whereRegion_C
                 $whereDaerah_C
                 $whereBrand_C
+                $whereUserCreated_C
                 GROUP BY d.daerah
             ) AS a ON c.kode_cabang = a.daerah LEFT JOIN (
                 -- PO
@@ -638,6 +710,7 @@ if($satuan == 'Dus') {
                 $whereRegion_C
                 $whereDaerah_C
                 $whereBrand_C
+                $whereUserCreated_C
                 GROUP BY d.daerah
             ) AS b ON c.kode_cabang = b.daerah LEFT JOIN (
                 -- TARGET
@@ -651,6 +724,7 @@ if($satuan == 'Dus') {
                 $whereRegion_C
                 $whereDaerah_C2
                 $whereBrand_C
+                $whereUserCreatedTarget
                 GROUP BY c.kode_cabang
             ) AS t ON c.kode_cabang = t.kode_cabang LEFT JOIN (
                 SELECT t.tujuan, c.kode_cabang, c.nama_cabang, SUM(ROUND(CAST(t.qty AS DECIMAL(20,2)), 0)) AS total_qty_target_blk
@@ -664,6 +738,7 @@ if($satuan == 'Dus') {
                 $whereRegion_C
                 $whereDaerah_C2 
                 $whereBrand_C
+                $whereUserCreatedTarget
                 GROUP BY b.kode_cabang
             ) AS u ON c.kode_cabang = u.kode_cabang
             WHERE (IFNULL(a.total_real, 0) > 0 OR IFNULL(b.total_po, 0) > 0 OR IFNULL(t.total_qty_target, 0) > 0 OR IFNULL(u.total_qty_target_blk, 0) > 0)
@@ -692,6 +767,7 @@ if($satuan == 'Dus') {
                         $whereRegion_D
                         $whereDaerah_D
                         $whereBrand_D
+                        $whereUserCreated_D
                         GROUP BY a.daerah
                     ) AS a ON c.kode_cabang = a.daerah LEFT JOIN (
                         SELECT a.daerah, SUM(b.jml_po_meter) AS total_po 
@@ -705,6 +781,7 @@ if($satuan == 'Dus') {
                         $whereRegion_D
                         $whereDaerah_D
                         $whereBrand_D
+                        $whereUserCreated_D
                         GROUP BY a.daerah
                     ) AS b ON c.kode_cabang = b.daerah LEFT JOIN (
                         SELECT a.nm_cabang, SUM(a.qty) AS total_qty_target
@@ -717,6 +794,7 @@ if($satuan == 'Dus') {
                         $whereRegion_D
                         $whereDaerah_D2
                         $whereBrand_D
+                        $whereUserCreatedTarget
                         GROUP BY a.nm_cabang
                     ) AS t ON c.nama_cabang = t.nm_cabang LEFT JOIN (
                         SELECT a.tujuan, c.kode_region, c.kode_cabang, c.nama_cabang, SUM(ROUND(CAST(a.qty AS DECIMAL(20,2)), 0)) AS total_qty_target_blk
@@ -730,6 +808,7 @@ if($satuan == 'Dus') {
                         $whereRegion_D
                         $whereDaerah_D2
                         $whereBrand_D
+                        $whereUserCreatedTarget
                         GROUP BY b.kode_cabang
                     ) AS u ON c.kode_cabang = u.kode_cabang
                     WHERE c.kode_region = '$nestedRow[kode_region]'

@@ -1,3 +1,5 @@
+po-edit.php
+
 <?php
 if (!defined('website')) {include("index.php");die();}
 
@@ -114,10 +116,8 @@ if(!empty($cari)) {
         <div class="box box-success">
             <div class="box-body">
                 <div class="table-nowrap">
-                    <div class="overflow-auto">
-                        <div id="view">
-                            <?php include "view_customer.php"; ?>
-                        </div>
+                    <div id="view">
+                        <?php include "view_customer.php"; ?>
                     </div>
                 </div>
             </div>
@@ -343,6 +343,46 @@ if(!empty($cari)) {
 #modalDownloadUser .checkbox input[type="checkbox"] {
     margin-right: 5px;
 }
+
+/* Sticky kolom Detail PO dan Edit/Hapus */
+#view .dataTables_scrollBody {
+    overflow-x: auto !important;
+}
+
+/* Kolom Detail PO - kolom ke-9 */
+#tabel-po th:nth-child(9),
+#tabel-po td:nth-child(9) {
+    position: sticky !important;
+    right: 180px;
+    min-width: 120px;
+    width: 120px;
+    background: #fff;
+    z-index: 2;
+}
+
+/* Kolom Edit/Hapus - kolom ke-10 */
+#tabel-po th:nth-child(10),
+#tabel-po td:nth-child(10) {
+    position: sticky !important;
+    right: 0;
+    min-width: 180px;
+    width: 180px;
+    background: #fff;
+    z-index: 3;
+}
+
+/* Header kolom sticky */
+#tabel-po thead th:nth-child(9),
+#tabel-po thead th:nth-child(10) {
+    background: #f4f4f4;
+    z-index: 5;
+}
+
+/* Garis pemisah */
+#tabel-po th:nth-child(9),
+#tabel-po td:nth-child(9) {
+    box-shadow: -3px 0 5px rgba(0, 0, 0, 0.08);
+}
 </style>
 
 <script src="https://ajax.googleapis.com/ajax/libs/jquery/3.3.1/jquery.min.js"></script>
@@ -365,6 +405,8 @@ if(!empty($cari)) {
             "searching": true,
             "processing":true,
             "serverSide": true,
+            "scrollX": true,
+            "scrollCollapse": true,
             'serverMethod': 'post',
             "ajax": {'url':'<?php echo $BaseUrl; ?>/customer_data.php?edit='+kodeId+'&userapp='+userapp+''},
             "columns": [ 

@@ -70,7 +70,7 @@ if (!defined('website')) {include("index.php");die();}
                         <div class="row">
 
                             <!-- BAGIAN 1: Bulan & Tahun -->
-                            <div class="col-md-4">
+                            <div class="col-md-3">
                                 <div class="form-group">
                                     <label class="col-sm-3 control-label text-left">Bulan</label>
                                     <div class="col-sm-9">
@@ -113,7 +113,7 @@ if (!defined('website')) {include("index.php");die();}
                             </div>
 
                             <!-- BAGIAN 2: Dus/Meter & Region -->
-                            <div class="col-md-4">
+                            <div class="col-md-3">
                                 <div class="form-group">
                                     <label class="col-sm-3 control-label text-left">Dus/Meter</label>
                                     <div class="col-sm-9">
@@ -141,7 +141,7 @@ if (!defined('website')) {include("index.php");die();}
                             </div>
 
                             <!-- BAGIAN 3: Daerah & Brand -->
-                            <div class="col-md-4">
+                            <div class="col-md-3">
                                 <div class="form-group">
                                     <label class="col-sm-3 control-label text-left">Daerah</label>
                                     <div class="col-sm-9">
@@ -166,6 +166,37 @@ if (!defined('website')) {include("index.php");die();}
                                                 $brand = mysqli_query($con, "SELECT kategori FROM tbl_ukuran GROUP BY kategori ORDER BY kategori ASC");
                                                 while ($data_brand = mysqli_fetch_array($brand)) {
                                                     echo "<option value='" . $data_brand['kategori'] . "'>" . strtoupper($data_brand['kategori']) . "</option>";
+                                                }
+                                            ?>
+                                        </select>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="col-md-3">
+                                <div class="form-group">
+                                    <label class="col-sm-3 control-label text-left">User Created</label>
+                                    <div class="col-sm-9">
+                                        <select name="user_created[]" id="user_created"
+                                            class="form-control select2-multiple"
+                                            style="width:100%"
+                                            multiple>
+
+                                            <?php
+                                                $users = mysqli_query($con, "
+                                                    SELECT username
+                                                    FROM tbl_users
+                                                    WHERE role = 'USER'
+                                                    AND status = 'Aktif'
+                                                    ORDER BY username ASC
+                                                ");
+
+                                                while ($data_user = mysqli_fetch_assoc($users)) {
+                                                    $username = htmlspecialchars($data_user['username']);
+
+                                                    echo "<option value='{$username}'>"
+                                                        . strtoupper($username) .
+                                                    "</option>";
                                                 }
                                             ?>
                                         </select>
@@ -281,6 +312,12 @@ $(document).ready(function () {
             placeholder: 'Pilih multiple brand',
             width: '100%'
         });
+
+        $('#user_created').select2({
+            placeholder: 'Pilih data',
+            allowClear: true,
+            width: '100%'
+        });
     });
 });
 
@@ -310,7 +347,7 @@ $(document).ready(function() {
     });
 
     // Select multiple -> tunggu selesai memilih dulu (debounce)
-    $('#region, #daerah, #brand').change(function () {
+    $('#region, #daerah, #brand, #user_created').change(function () {
         reloadWithDelay();
     });
 
@@ -326,6 +363,7 @@ $(document).ready(function() {
                 d.region = $('#region').val();
                 d.daerah = $('#daerah').val();
                 d.brand = $('#brand').val();
+                d.user_created = $('#user_created').val();
             },
         },
         columns: [
@@ -584,24 +622,27 @@ $(document).ready(function() {
             e.preventDefault();
 
             var satuan = $('#satuan').val() || 'Dus';
-            var tahun  = $('#tahun').val()  || '';
-            var bulan  = $('#bulan').val()  || '';
+            var tahun = $('#tahun').val() || '';
+            var bulan = $('#bulan').val() || '';
 
-            var brand  = $('#brand').val()  || [];
+            var brand = $('#brand').val() || [];
             var region = $('#region').val() || [];
             var daerah = $('#daerah').val() || [];
+            var user_created = $('#user_created').val() || [];
 
             var brandStr  = Array.isArray(brand)  ? brand.join(',')  : brand;
             var regionStr = Array.isArray(region) ? region.join(',') : region;
             var daerahStr = Array.isArray(daerah) ? daerah.join(',') : daerah;
+            var userCreatedStr = Array.isArray(user_created) ? user_created.join(',') : user_created;
 
             var url = '<?php echo $BaseUrl; ?>/models/export-report-rekap-target-region.php'
-                + '?bln='    + encodeURIComponent(bulan)
-                + '&thn='    + encodeURIComponent(tahun)
+                + '?bln=' + encodeURIComponent(bulan)
+                + '&thn=' + encodeURIComponent(tahun)
                 + '&satuan=' + encodeURIComponent(satuan)
-                + '&brand='  + encodeURIComponent(brandStr)
+                + '&brand=' + encodeURIComponent(brandStr)
                 + '&region=' + encodeURIComponent(regionStr)
-                + '&daerah=' + encodeURIComponent(daerahStr);
+                + '&daerah=' + encodeURIComponent(daerahStr)
+                + '&user_created=' + encodeURIComponent(userCreatedStr);
 
             window.location.href = url;
         });
@@ -616,10 +657,12 @@ $(document).ready(function() {
             var brand  = $('#brand').val()  || [];
             var region = $('#region').val() || [];
             var daerah = $('#daerah').val() || [];
+            var user_created = $('#user_created').val() || [];
 
             var brandStr  = Array.isArray(brand)  ? brand.join(',')  : brand;
             var regionStr = Array.isArray(region) ? region.join(',') : region;
             var daerahStr = Array.isArray(daerah) ? daerah.join(',') : daerah;
+            var userCreatedStr = Array.isArray(user_created) ? user_created.join(',') : user_created;
 
             var url = '<?php echo $BaseUrl; ?>/models/export-report-rekap-target-perukuran-region.php'
                 + '?bln='    + encodeURIComponent(bulan)
@@ -627,7 +670,8 @@ $(document).ready(function() {
                 + '&satuan=' + encodeURIComponent(satuan)
                 + '&brand='  + encodeURIComponent(brandStr)
                 + '&region=' + encodeURIComponent(regionStr)
-                + '&daerah=' + encodeURIComponent(daerahStr);
+                + '&daerah=' + encodeURIComponent(daerahStr)
+                + '&user_created=' + encodeURIComponent(userCreatedStr);
 
             window.location.href = url;
         });
@@ -638,6 +682,7 @@ $(document).ready(function() {
             var satuan = $('#satuan').val() || 'Dus';
             var tahun  = $('#tahun').val()  || '';
             var bulan  = $('#bulan').val()  || '';
+            var user_created = $('#user_created').val() || [];
 
             var brand  = $('#brand').val()  || [];
             var region = $('#region').val() || [];
@@ -646,6 +691,7 @@ $(document).ready(function() {
             var brandStr  = Array.isArray(brand)  ? brand.join(',')  : brand;
             var regionStr = Array.isArray(region) ? region.join(',') : region;
             var daerahStr = Array.isArray(daerah) ? daerah.join(',') : daerah;
+            var userCreatedStr = Array.isArray(user_created) ? user_created.join(',') : user_created;
 
             var url = '<?php echo $BaseUrl; ?>/models/export-report-rekap-target-perukuran-poreal-region.php'
                 + '?bln='    + encodeURIComponent(bulan)
@@ -653,7 +699,8 @@ $(document).ready(function() {
                 + '&satuan=' + encodeURIComponent(satuan)
                 + '&brand='  + encodeURIComponent(brandStr)
                 + '&region=' + encodeURIComponent(regionStr)
-                + '&daerah=' + encodeURIComponent(daerahStr);
+                + '&daerah=' + encodeURIComponent(daerahStr)
+                + '&user_created=' + encodeURIComponent(userCreatedStr);
 
             window.location.href = url;
         });
@@ -668,10 +715,12 @@ $(document).ready(function() {
             var brand  = $('#brand').val()  || [];
             var region = $('#region').val() || [];
             var daerah = $('#daerah').val() || [];
+            var user_created = $('#user_created').val() || [];
 
             var brandStr  = Array.isArray(brand)  ? brand.join(',')  : brand;
             var regionStr = Array.isArray(region) ? region.join(',') : region;
             var daerahStr = Array.isArray(daerah) ? daerah.join(',') : daerah;
+            var userCreatedStr = Array.isArray(user_created) ? user_created.join(',') : user_created;
 
             var url = '<?php echo $BaseUrl; ?>/models/export-report-rekap-target-perukuran-targetreal-region.php'
                 + '?bln='    + encodeURIComponent(bulan)
@@ -679,7 +728,8 @@ $(document).ready(function() {
                 + '&satuan=' + encodeURIComponent(satuan)
                 + '&brand='  + encodeURIComponent(brandStr)
                 + '&region=' + encodeURIComponent(regionStr)
-                + '&daerah=' + encodeURIComponent(daerahStr);
+                + '&daerah=' + encodeURIComponent(daerahStr)
+                + '&user_created=' + encodeURIComponent(userCreatedStr);
 
             window.location.href = url;
         });
@@ -687,7 +737,7 @@ $(document).ready(function() {
 
     updateDownloadLinks();
 
-    $('#satuan, #brand, #region, #daerah, #tahun, #bulan').on('change', function () {
+    $('#satuan, #brand, #region, #daerah, #tahun, #bulan, #user_created').on('change', function () {
         updateDownloadLinks();
     });
 });

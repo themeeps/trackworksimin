@@ -65,6 +65,9 @@ if (!defined('website')) {include("index.php");die();}
                     <div class="box-header with-border">
                         <h3 class="box-title"><i class="fa fa-list"></i> Daftar Pengiriman ASN</h3>
                         <div class="box-tools pull-right">
+                            <button type="button" id="btn-export-excel" class="btn btn-success btn-sm" style="margin-right: 5px;">
+                                <i class="fa fa-file-excel-o"></i> Export Excel
+                            </button>
                             <button type="button" class="btn btn-box-tool" data-widget="collapse">
                                 <i class="fa fa-minus"></i>
                             </button>
@@ -186,6 +189,23 @@ $(document).ready(function() {
             "processing": "<i class='fa fa-spinner fa-spin'></i> Loading...",
             "emptyTable": "Belum ada data pengiriman ASN"
         }
+    });
+
+    // Event klik tombol Export Excel
+    $('#btn-export-excel').on('click', function() {
+        var dtSearch = $.fn.DataTable.isDataTable('#tabel-asn-history') ? table.search() : '';
+        var keyword1 = $('#keyword1').length ? $('#keyword1').val() : '';
+        var keyword2 = $('#keyword2').length ? $('#keyword2').val() : '';
+        var keyword3 = $('#keyword3').length ? $('#keyword3').val() : '';
+
+        var params = $.param({
+            search: dtSearch,
+            keyword1: keyword1,
+            keyword2: keyword2,
+            keyword3: keyword3
+        });
+
+        window.location.href = '<?php echo $BaseUrl; ?>/export_asn_excel.php?' + params;
     });
 
     // Event klik tombol detail untuk DataTables

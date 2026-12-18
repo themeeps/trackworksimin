@@ -179,24 +179,12 @@ ini_set('display_errors', 1);
 
 <script>
 $(document).ready(function() {
-    // Initialize Select2 untuk single select
-    $('.select2').select2({
-        width: '100%'
-    });
-    
-    // Initialize Select2 untuk multiple select
-    $('.select2-multiple').select2({
-        width: '100%',
-        placeholder: 'Pilih opsi...'
-    });
+    $('.select2').select2({ width: '100%' });
+    $('.select2-multiple').select2({ width: '100%', placeholder: 'Pilih opsi...' });
 });
 
-function showLoader() {
-    $('#overlay').show();
-}
-function hideLoader() {
-    $('#overlay').hide();
-}
+function showLoader() { $('#overlay').show(); }
+function hideLoader() { $('#overlay').hide(); }
 
 function resetFilter() {
     $('#plant').val(null).trigger('change');
@@ -212,24 +200,15 @@ function resetFilter() {
 
 function confirmDownload() {
     let plant = $('#plant').val();
-    // let daerah = $('#daerah').val();
     let user = $('#user_created').val();
     let bulan  = $('#bulan').val();
     let tahun  = $('#tahun').val();
 
-    // Validasi daerah
-    // if (!daerah || daerah.length === 0) {
-    //     Swal.fire({ icon: 'error', title: 'Oops...', text: 'Silahkan pilih daerah terlebih dahulu!' });
-    //     return false;
-    // }
-
-    // Validasi user
     if (!user || user.length === 0) {
         Swal.fire({ icon: 'error', title: 'Oops...', text: 'Silahkan pilih user terlebih dahulu!' });
         return false;
     }
 
-    // Validasi bulan dan tahun
     if ((bulan && !tahun) || (!bulan && tahun)) {
         Swal.fire({ icon: 'error', title: 'Oops...', text: 'Bulan dan tahun harus dipilih kedua-duanya!' });
         return false;
@@ -253,7 +232,6 @@ function downloadFile() {
     showLoader();
     let formData = new FormData();
     
-    // Kirim multiple plant sebagai JSON string
     let plantValues = $('#plant').val();
     if (plantValues && plantValues.length > 0) {
         formData.append('plant', JSON.stringify(plantValues));
@@ -261,7 +239,6 @@ function downloadFile() {
         formData.append('plant', JSON.stringify(['all']));
     }
     
-    // Kirim multiple region sebagai JSON string
     let regionValues = $('#region').val();
     if (regionValues && regionValues.length > 0) {
         formData.append('region', JSON.stringify(regionValues));
@@ -269,17 +246,12 @@ function downloadFile() {
         formData.append('region', JSON.stringify(['all']));
     }
     
-    // Kirim multiple daerah sebagai JSON string
     let daerahValues = $('#daerah').val();
     if (daerahValues && daerahValues.length > 0) {
         formData.append('daerah', JSON.stringify(daerahValues));
     } else {
         formData.append('daerah', JSON.stringify(['all']));
     }
-    
-    // Kirim multiple daerah sebagai JSON string
-    // let daerahValues = $('#daerah').val();
-    // formData.append('daerah', JSON.stringify(daerahValues));
     
     let userValues = $('#user_created').val();
     if (userValues && userValues.length > 0) {

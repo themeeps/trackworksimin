@@ -18,6 +18,19 @@ function sanitizeSheetTitle($title) {
     return substr(trim($title), 0, 31);
 }
 
+// Tandai merah untuk nilai minus.
+// Sel biasa: teks merah tebal. Sel total (background hijau): background merah, teks putih tebal.
+function tandaiMinusMerah($sheet, $cell, $nilai, $di_total = false) {
+    if ($nilai < 0) {
+        if ($di_total) {
+            $sheet->getStyle($cell)->getFill()->setFillType(PHPExcel_Style_Fill::FILL_SOLID)->getStartColor()->setRGB('FF0000');
+            $sheet->getStyle($cell)->getFont()->setBold(true)->getColor()->setRGB('FFFFFF');
+        } else {
+            $sheet->getStyle($cell)->getFont()->setBold(true)->getColor()->setRGB('FF0000');
+        }
+    }
+}
+
 function buildPlantFilter($plant_array, $con) {
     if (empty($plant_array) || in_array('all', $plant_array)) return '';
     $conditions = [];
@@ -38,31 +51,15 @@ function getPlantFilterCondition($plant_array, $con) {
     return "(" . implode(" OR ", $conditions) . ")";
 }
 
-// Helper filter outstanding di PHP
-function passesOutstandingFilter($os, $filter) {
-    switch ($filter) {
-        case 'all':      return true;
-        case 'less0':    return $os < 0;
-        case 'more0':    return $os > 0;
-        case 'more00':   return $os >= 0;
-        case 'less100':  return $os <= 100;
-        case 'more95':   return $os > 95;
-        case 'more40':   return $os >= 40;
-        case 'more100':  return $os > 100;
-        case 'equal0':   return $os == 0;
-        default:         return true;
-    }
-}
-
 // Ambil semua filter dari POST
-$plant_json = isset($_POST['plant']) ? $_POST['plant'] : '';
+$plant_json  = isset($_POST['plant']) ? $_POST['plant'] : '';
 $region_json = isset($_POST['region']) ? $_POST['region'] : '';
 $daerah_json = isset($_POST['daerah']) ? $_POST['daerah'] : '';
-$user_json = isset($_POST['user_created']) ? $_POST['user_created'] : '';
-$tujuan  = isset($_POST['tujuan'])  ? mysqli_real_escape_string($con, $_POST['tujuan'])  : 'all';
-$filter  = isset($_POST['filter'])  ? mysqli_real_escape_string($con, $_POST['filter'])  : 'more0';
-$bulan   = isset($_POST['bulan'])   ? mysqli_real_escape_string($con, $_POST['bulan'])   : '';
-$tahun   = isset($_POST['tahun'])   ? mysqli_real_escape_string($con, $_POST['tahun'])   : '';
+$user_json   = isset($_POST['user_created']) ? $_POST['user_created'] : '';
+$tujuan      = isset($_POST['tujuan'])  ? mysqli_real_escape_string($con, $_POST['tujuan'])  : 'all';
+$filter      = isset($_POST['filter'])  ? mysqli_real_escape_string($con, $_POST['filter'])  : 'more0';
+$bulan       = isset($_POST['bulan'])   ? mysqli_real_escape_string($con, $_POST['bulan'])   : '';
+$tahun       = isset($_POST['tahun'])   ? mysqli_real_escape_string($con, $_POST['tahun'])   : '';
 
 $bln_angka = bulanKeAngka($bulan);
 if (empty($bln_angka)) {
@@ -70,131 +67,141 @@ if (empty($bln_angka)) {
     die("Bulan tidak valid");
 }
 
-$plant_array = json_decode($plant_json, true);
+$plant_array  = json_decode($plant_json, true);
 $region_array = json_decode($region_json, true);
 $daerah_array = json_decode($daerah_json, true);
-$user_array = json_decode($user_json, true);
+$user_array   = json_decode($user_json, true);
 
-$is_all_plant = (is_array($plant_array) && in_array('all', $plant_array)) || empty($plant_array) || $plant_array === 'all';
-$is_all_user = (is_array($user_array) && in_array('all', $user_array)) || empty($user_array) || $user_array === 'all';
-$is_all_daerah = (is_array($daerah_array) && in_array('all', $daerah_array)) || empty($daerah_array) || $daerah_array === 'all';
-$is_all_region = (is_array($region_array) && in_array('all', $region_array)) || empty($region_array) || $region_array === 'all';
+// Normalisasi
+if (!is_array($plant_array))  $plant_array  = (empty($plant_array) || $plant_array === 'all') ? ['all'] : [];
+if (!is_array($region_array)) $region_array = (empty($region_array) || $region_array === 'all') ? ['all'] : [];
+if (!is_array($daerah_array)) $daerah_array = (empty($daerah_array) || $daerah_array === 'all') ? ['all'] : [];
+if (!is_array($user_array))   $user_array   = (empty($user_array) || $user_array === 'all') ? ['all'] : [];
+
+$is_all_plant  = in_array('all', $plant_array) || empty($plant_array);
+$is_all_user   = in_array('all', $user_array) || empty($user_array);
+$is_all_daerah = in_array('all', $daerah_array) || empty($daerah_array);
+$is_all_region = in_array('all', $region_array) || empty($region_array);
+
+// Perbaikan: saat filter "Outstanding < 0", nilai negatif harus tampil apa adanya (tidak dipaksa jadi 0)
+$tampil_negatif = in_array($filter, ['less0', 'less100', 'all']);
 
 $fltr_tujuan = ($tujuan != "all") ? "AND a.tujuan = '".$tujuan."'" : "";
 
-$fltr_plant = "";
-if (!$is_all_plant && is_array($plant_array) && count($plant_array) > 0) {
-    $fltr_plant = buildPlantFilter($plant_array, $con);
-}
-
+// Build plant filter
+$fltr_plant_all = "";
 $subquery_plant_filter = "";
-if (!$is_all_plant && is_array($plant_array) && count($plant_array) > 0) {
-    $subquery_plant_filter = "AND " . getPlantFilterCondition($plant_array, $con);
+if (!$is_all_plant && count($plant_array) > 0) {
+    $plant_esc = array_map(function($p) use ($con) { return mysqli_real_escape_string($con, $p); }, $plant_array);
+    $plant_in_str = "'" . implode("','", $plant_esc) . "'";
+    $fltr_plant_all = "AND b.plant IN ($plant_in_str)";
+    $subquery_plant_filter = "AND plant IN ($plant_in_str)";
 }
 
-$fltr_os_all = "";
-if ($filter == "all") {
-    $fltr_os_all .= "";
-} elseif ($filter === "less0") {
-    $fltr_os_all .= "WHERE (po.po - IFNULL(realisasi.realisasi,0)) < 0";
-} elseif ($filter === "more0") {
-    $fltr_os_all .= "WHERE (po.po - IFNULL(realisasi.realisasi,0)) > 0";
-} elseif ($filter === "more00") {
-    $fltr_os_all .= "WHERE (po.po - IFNULL(realisasi.realisasi,0)) >= 0";
-} elseif ($filter === "less100") {
-    $fltr_os_all .= "WHERE (po.po - IFNULL(realisasi.realisasi,0)) <= 100";
-} elseif ($filter === "more95") {
-    $fltr_os_all .= "WHERE (po.po - IFNULL(realisasi.realisasi,0)) > 95";
-} elseif ($filter === "more40") {
-    $fltr_os_all .= "WHERE (po.po - IFNULL(realisasi.realisasi,0)) >= 40";
-} elseif ($filter === "more100") {
-    $fltr_os_all .= "WHERE (po.po - IFNULL(realisasi.realisasi,0)) > 100";
-} elseif ($filter === "equal0") {
-    $fltr_os_all .= "WHERE (po.po - IFNULL(realisasi.realisasi,0)) = 0";
-} else {
-    $fltr_os_all = "";
-}
-
+// Filter untuk All Customer
 $fltr_tujuan_all = ($tujuan != "all") ? "AND a.tujuan = '".$tujuan."'" : "";
 
-$fltr_plant_all = "";
-if (!$is_all_plant && is_array($plant_array) && count($plant_array) > 0) {
-    $fltr_plant_all = "AND b.plant IN ('" . implode("','", $plant_array) . "')";
-}
-
 $fltr_region_all = "";
-if (!$is_all_region && is_array($region_array) && count($region_array) > 0) {
-    $fltr_region_all = "AND d.kode_region IN ('" . implode("','", $region_array) . "')";
+if (!$is_all_region && count($region_array) > 0) {
+    $reg_esc = array_map(function($r) use ($con) { return mysqli_real_escape_string($con, $r); }, $region_array);
+    $fltr_region_all = "AND d.kode_region IN ('" . implode("','", $reg_esc) . "')";
 }
 
 $fltr_daerah_all = "";
-if (!$is_all_daerah && is_array($daerah_array) && count($daerah_array) > 0) {
-    $fltr_daerah_all = "AND a.daerah IN ('" . implode("','", $daerah_array) . "')";
+if (!$is_all_daerah && count($daerah_array) > 0) {
+    $dae_esc = array_map(function($d) use ($con) { return mysqli_real_escape_string($con, $d); }, $daerah_array);
+    $fltr_daerah_all = "AND a.daerah IN ('" . implode("','", $dae_esc) . "')";
 }
 
 $fltr_user_all = "";
-$fltr_user_all_2 = "";
-if (!$is_all_user && is_array($user_array) && count($user_array) > 0) {
-    $fltr_user_all = "AND a.user_created IN ('" . implode("','", $user_array) . "')";
-    $fltr_user_all_2 = "AND user_created IN ('" . implode("','", $user_array) . "')";
+if (!$is_all_user && count($user_array) > 0) {
+    $usr_esc = array_map(function($u) use ($con) { return mysqli_real_escape_string($con, $u); }, $user_array);
+    $fltr_user_all = "AND a.user_created IN ('" . implode("','", $usr_esc) . "')";
 }
 
-// ============================================================
-// PERBAIKAN $stok_subquery:
-// Asumsi: tbl_stok_produksi punya kolom `kwalitas` (berisi 'Exp'/'Eco').
-// Jika nama kolomnya BEDA, sesuaikan bagian "AND kwalitas = 'Exp'" / "AND kwalitas = 'Eco'".
-// Tujuan perbaikan: baris Exp & Eco jangan ambil dari baris yang sama.
-// ============================================================
-$stok_subquery = "SELECT 
+$fltr_os_all = "";
+if ($filter === "less0") {
+    $fltr_os_all = "WHERE (po.po - IFNULL(realisasi.realisasi,0)) < 0";
+} elseif ($filter === "more0") {
+    $fltr_os_all = "WHERE (po.po - IFNULL(realisasi.realisasi,0)) > 0";
+} elseif ($filter === "more00") {
+    $fltr_os_all = "WHERE (po.po - IFNULL(realisasi.realisasi,0)) >= 0";
+} elseif ($filter === "less100") {
+    $fltr_os_all = "WHERE (po.po - IFNULL(realisasi.realisasi,0)) <= 100";
+} elseif ($filter === "more95") {
+    $fltr_os_all = "WHERE (po.po - IFNULL(realisasi.realisasi,0)) > 95";
+} elseif ($filter === "more40") {
+    $fltr_os_all = "WHERE (po.po - IFNULL(realisasi.realisasi,0)) >= 40";
+} elseif ($filter === "more100") {
+    $fltr_os_all = "WHERE (po.po - IFNULL(realisasi.realisasi,0)) > 100";
+} elseif ($filter === "equal0") {
+    $fltr_os_all = "WHERE (po.po - IFNULL(realisasi.realisasi,0)) = 0";
+}
+
+// ============ STOK SUBQUERY (SAMA DENGAN LOGIC po_transaksi_data.php) ============
+// Periode format Y-m (contoh: 2026-12), sama seperti $periode di po_transaksi_data.php
+$periode = $tahun . '-' . sprintf('%02d', (int)$bln_angka);
+
+$stok_subquery = "
+    SELECT 
         motif, 
         warna, 
         ukuran,
         target_kwalitas,
-        GROUP_CONCAT(stok_component ORDER BY plant SEPARATOR ' | ') AS available,
-        GROUP_CONCAT(prod_component ORDER BY plant SEPARATOR ' | ') AS tgl_info
+        GROUP_CONCAT(
+            CONCAT(REPLACE(plant, 'Plant ', 'P'), ' ', components)
+            ORDER BY plant
+            SEPARATOR ', '
+        ) AS available,
+        GROUP_CONCAT(
+            tgl_component
+            ORDER BY plant
+            SEPARATOR ', '
+        ) AS tgl_info
     FROM (
         SELECT 
             motif, warna, ukuran, plant, target_kwalitas,
-            IF(SUM(stok_qty) > 0, 
-               CONCAT(REPLACE(plant, 'Plant ', 'P'), ' STOK ', CAST(SUM(stok_qty) AS CHAR)),
-               NULL) AS stok_component,
-            IF(SUM(prod_qty) > 0,
-               CONCAT(REPLACE(plant, 'Plant ', 'P'), ' PROD ', CAST(SUM(prod_qty) AS CHAR), ' TGL ',
-                      CASE 
-                          WHEN MIN(prod_tgl_awal_day) = MAX(prod_tgl_akhir_day) 
-                          THEN CAST(MIN(prod_tgl_awal_day) AS CHAR)
-                          ELSE CONCAT(CAST(MIN(prod_tgl_awal_day) AS CHAR), '-', CAST(MAX(prod_tgl_akhir_day) AS CHAR))
-                      END),
-               NULL) AS prod_component
+            CONCAT_WS(' & ',
+                IF(SUM(prod_qty) > 0, CONCAT('PROD ', SUM(prod_qty)), NULL),
+                IF(SUM(stok_qty) > 0, CONCAT('STOK ', SUM(stok_qty)), NULL)
+            ) AS components,
+            IF(SUM(prod_qty) > 0, 
+               CONCAT(REPLACE(plant, 'Plant ', 'P'), ' TGL ',
+                      DATE_FORMAT(MIN(tgl_awal), '%d-%m-%Y')
+               ), NULL) AS tgl_component
         FROM (
+            -- PROD untuk target Exp
             SELECT motif, warna, ukuran, plant, 'Exp' AS target_kwalitas,
                    qty AS prod_qty, 0 AS stok_qty,
-                   DAY(tgl_awal) AS prod_tgl_awal_day, DAY(tgl_akhir) AS prod_tgl_akhir_day
+                   tgl_awal,
+                   tgl_akhir
             FROM tbl_stok_produksi 
             WHERE ket = 'PROD' 
-              AND kwalitas = 'Exp'
-              AND MONTH(tgl_awal) = '$bln_angka' AND YEAR(tgl_awal) = '$tahun'
+              AND DATE_FORMAT(tgl_awal, '%Y-%m') = '$periode'
             UNION ALL
+            -- PROD untuk target Eco
             SELECT motif, warna, ukuran, plant, 'Eco' AS target_kwalitas,
                    qty AS prod_qty, 0 AS stok_qty,
-                   DAY(tgl_awal) AS prod_tgl_awal_day, DAY(tgl_akhir) AS prod_tgl_akhir_day
+                   tgl_awal,
+                   tgl_akhir
             FROM tbl_stok_produksi 
-            WHERE ket = 'PROD' 
-              AND kwalitas = 'Eco'
-              AND MONTH(tgl_awal) = '$bln_angka' AND YEAR(tgl_awal) = '$tahun'
+            WHERE ket = 'PROD'
+              AND DATE_FORMAT(tgl_awal, '%Y-%m') = '$periode'
             UNION ALL
+            -- STOK sesuai kualitas asli
             SELECT motif, warna, ukuran, plant, kwalitas AS target_kwalitas,
                    0 AS prod_qty, qty AS stok_qty,
-                   NULL AS prod_tgl_awal_day, NULL AS prod_tgl_akhir_day
+                   tgl_awal,
+                   NULL AS tgl_akhir
             FROM tbl_stok_produksi 
-            WHERE ket = 'STOK' 
-              AND MONTH(tgl_awal) = '$bln_angka' AND YEAR(tgl_awal) = '$tahun'
-        ) base
-        WHERE 1=1 $subquery_plant_filter
+            WHERE ket = 'STOK'
+              AND DATE_FORMAT(tgl_awal, '%Y-%m') = '$periode'
+        ) AS base
         GROUP BY motif, warna, ukuran, plant, target_kwalitas
         HAVING SUM(prod_qty) + SUM(stok_qty) > 0
-    ) per_plant
-    GROUP BY motif, warna, ukuran, target_kwalitas";
+    ) AS per_plant
+    GROUP BY motif, warna, ukuran, target_kwalitas
+";
 
 $objPHPExcel = new PHPExcel();
 $objPHPExcel->removeSheetByIndex(0);
@@ -244,7 +251,7 @@ $sheet = $objPHPExcel->getActiveSheet();
 
 $sheet->setCellValue('A1', 'OUTSTANDING ALL CUSTOMER');
 $sheet->setCellValue('A3', 'Periode : '.$bulan.' '.$tahun);
-$sheet->setCellValue('A4', 'User : '.ucwords(strtolower(implode(", ", (array)$user_array))));
+$sheet->setCellValue('A4', 'User : '.ucwords(strtolower(implode(", ", $user_array))));
 
 $sheet->mergeCells('A1:J1');
 $sheet->mergeCells('A3:J3');
@@ -253,19 +260,7 @@ $sheet->mergeCells('A4:J4');
 $sheet->getStyle('A1')->applyFromArray($styleTitleAll);
 $sheet->getStyle('A3:A4')->getFont()->setBold(true);
 
-// ============================================================
-// PERBAIKAN $sqAll:
-// 1. Subquery PO: GROUP BY pakai UPPER(c.nama_cabang) agar konsisten
-//    dengan SELECT (sebelumnya GROUP BY tanpa UPPER → join key mismatch).
-// 2. Subquery REALISASI: diubah total. Sebelumnya pakai SUM(b.total)
-//    padahal tbl_po_realisasi menyimpan Exp/Eco di kolom terpisah
-//    (exp, eco). Sekarang di-UNION ALL dulu per kwalitas lalu di-SUM,
-//    dan kwalitas diturunkan dari kolom exp/eco (bukan dari header
-//    tbl_po_transaksi) supaya join `po.kwalitas = realisasi.kwalitas`
-//    selalu match.
-// 3. JOIN key tetap sama (id_po_detail, tujuan, plant, nama_region,
-//    daerah, nama_cabang, nama_customer, ukuran, motif, warna, kwalitas).
-// ============================================================
+// ============ ALL CUSTOMER QUERY ============
 $sqAll = mysqli_query($con, "SELECT po.id_po_detail, po.plant, po.daerah, po.nama_cabang, po.nama_customer, po.ukuran, po.motif, po.warna, po.kwalitas, po.po, IFNULL(realisasi.realisasi,0) AS realisasi, po.po - IFNULL(realisasi.realisasi,0) AS outstanding, po.no_po_list, po.tgl_po, stok.available, stok.tgl_info, realisasi.tgl_realisasi_list FROM (
 	SELECT a.`id_po_detail`, a.`tujuan`, b.`plant`, d.`nama_region`, c.`nama_cabang`, CASE WHEN a.nama_customer = 'GUDANG' THEN CONCAT(a.nama_customer,' - ',UPPER(c.nama_cabang)) ELSE a.nama_customer END AS nama_customer, a.`daerah`, b.`ukuran`, b.`motif`, b.`warna`, e.kwalitas, IFNULL(GROUP_CONCAT(DISTINCT b.no_po SEPARATOR ' | '),'-') AS no_po_list, SUM(b.`jml_po`) AS po, b.tgl_po
 	FROM `tbl_po_detail` a
@@ -280,8 +275,7 @@ $sqAll = mysqli_query($con, "SELECT po.id_po_detail, po.plant, po.daerah, po.nam
 	$fltr_daerah_all 
 	$fltr_plant_all
 	$fltr_region_all
-	GROUP BY a.`id_po_detail`, a.`tujuan`, b.`plant`, d.`nama_region`, a.`daerah`, c.`nama_cabang`, CASE WHEN a.nama_customer='GUDANG' THEN CONCAT(a.nama_customer,' - ',UPPER(c.nama_cabang)) ELSE a.nama_customer END, b.`ukuran`, b.`motif`, b.`warna`, e.`kwalitas`
-	ORDER BY a.`tujuan`, b.`plant`, d.`nama_region`, c.`nama_cabang`, a.`nama_customer`, b.`motif` ASC
+	GROUP BY a.`id_po_detail`, a.`tujuan`, b.`plant`, d.`nama_region`, c.`nama_cabang`, CASE WHEN a.nama_customer='GUDANG' THEN CONCAT(a.nama_customer,' - ',UPPER(c.nama_cabang)) ELSE a.nama_customer END, b.`ukuran`, b.`motif`, b.`warna`, e.`kwalitas`
 ) po LEFT JOIN (
 	SELECT a.`id_po_detail`, a.`tujuan`, b.`plant`, d.`nama_region`, c.`nama_cabang`, CASE WHEN a.nama_customer = 'GUDANG' THEN CONCAT(a.nama_customer,' - ',UPPER(c.nama_cabang)) ELSE a.nama_customer END AS nama_customer, a.`daerah`, b.`ukuran`, b.`motif`, b.`warna`, b.`kwalitas`, SUM(b.`qty`) AS realisasi, GROUP_CONCAT(DISTINCT CONCAT('TGL ', DAY(b.tgl_realisasi)) ORDER BY b.tgl_realisasi SEPARATOR ' | ') AS tgl_realisasi_list
 	FROM `tbl_po_detail` a
@@ -302,8 +296,7 @@ $sqAll = mysqli_query($con, "SELECT po.id_po_detail, po.plant, po.daerah, po.nam
 	$fltr_plant_all
 	$fltr_region_all
 	GROUP BY a.`id_po_detail`, a.`tujuan`, b.`plant`, d.`nama_region`, a.`daerah`, c.`nama_cabang`, CASE WHEN a.nama_customer='GUDANG' THEN CONCAT(a.nama_customer,' - ',UPPER(c.nama_cabang)) ELSE a.nama_customer END, b.`ukuran`, b.`motif`, b.`warna`, b.`kwalitas`
-	ORDER BY a.`tujuan`, b.`plant`, d.`nama_region`, c.`nama_cabang`, a.`nama_customer`, b.`motif` ASC
-) realisasi ON  po.id_po_detail = realisasi.id_po_detail
+) realisasi ON po.id_po_detail = realisasi.id_po_detail
 AND po.tujuan = realisasi.tujuan
 AND po.plant = realisasi.plant
 AND po.nama_region = realisasi.nama_region
@@ -347,22 +340,13 @@ $sheet->getColumnDimension('O')->setWidth(15);
 $sheet->getColumnDimension('P')->setWidth(25);
 
 $currentPlant = '';
-$totalPO = 0;
-$totalReal = 0;
-$totalOS = 0;
-$grandTotalPO = 0;
-$grandTotalReal = 0;
-$grandTotalOS = 0;
+$totalPO = 0; $totalReal = 0; $totalOS = 0;
+$grandTotalPO = 0; $grandTotalReal = 0; $grandTotalOS = 0;
 $currentCustomer = '';
-$totalCustomerPO   = 0;
-$totalCustomerReal = 0;
-$totalCustomerOS   = 0;
+$totalCustomerPO = 0; $totalCustomerReal = 0; $totalCustomerOS = 0;
 
 while($d = mysqli_fetch_assoc($sqAll))
 {
-    $outstanding_val = max(0, $d['po'] - $d['realisasi']);
-    $realisasi_val = ($d['realisasi'] > $d['po']) ? $d['po'] : $d['realisasi']; 
-
     if($currentPlant != $d['plant'])
     {
         if($currentPlant != '')
@@ -379,7 +363,7 @@ while($d = mysqli_fetch_assoc($sqAll))
                 $row++;
             }
 
-           $sheet->getStyle("A{$row}:P{$row}")->applyFromArray($styleTotal);
+            $sheet->getStyle("A{$row}:P{$row}")->applyFromArray($styleTotal);
             $sheet->mergeCells("A{$row}:F{$row}");
             $sheet->setCellValue("A{$row}", "TOTAL ".$currentPlant);
             $sheet->setCellValue("G{$row}", $totalPO);
@@ -389,13 +373,9 @@ while($d = mysqli_fetch_assoc($sqAll))
             $row += 3;
         }
 
-        $totalPO = 0;
-        $totalReal = 0;
-        $totalOS = 0;
+        $totalPO = 0; $totalReal = 0; $totalOS = 0;
         $currentCustomer = '';
-        $totalCustomerPO = 0;
-        $totalCustomerReal = 0;
-        $totalCustomerOS = 0;
+        $totalCustomerPO = 0; $totalCustomerReal = 0; $totalCustomerOS = 0;
         $currentPlant = $d['plant'];
 
         $sheet->mergeCells("A{$row}:J{$row}");
@@ -434,9 +414,7 @@ while($d = mysqli_fetch_assoc($sqAll))
         $sheet->setCellValue("I{$row}", $totalCustomerOS);
         $sheet->getStyle("G{$row}:I{$row}")->getNumberFormat()->setFormatCode('#,##0');
         $row++;
-        $totalCustomerPO = 0;
-        $totalCustomerReal = 0;
-        $totalCustomerOS = 0;
+        $totalCustomerPO = 0; $totalCustomerReal = 0; $totalCustomerOS = 0;
     }
 
     $currentCustomer = $d['nama_customer'];
@@ -448,8 +426,8 @@ while($d = mysqli_fetch_assoc($sqAll))
     $sheet->setCellValue('E'.$row, $d['warna']);
     $sheet->setCellValue('F'.$row, $d['kwalitas']);
     $sheet->setCellValue('G'.$row, $d['po']);
-    $sheet->setCellValue('H'.$row, $realisasi_val);
-    $sheet->setCellValue('I'.$row, $outstanding_val);
+    $sheet->setCellValue('H'.$row, $d['realisasi']);
+    $sheet->setCellValue('I'.$row, $d['outstanding']);
     $sheet->setCellValue('J'.$row, $d['tgl_po']);
     $sheet->setCellValue('K'.$row, $d['no_po_list']);
     $sheet->setCellValue('L'.$row, $d['available']);
@@ -466,19 +444,18 @@ while($d = mysqli_fetch_assoc($sqAll))
 
     $sheet->getStyle("A{$row}:P{$row}")->applyFromArray($styleBodyAll);
     $sheet->getStyle("G{$row}:I{$row}")->getAlignment()->setHorizontal(PHPExcel_Style_Alignment::HORIZONTAL_CENTER);
+    tandaiMinusMerah($sheet, 'I'.$row, $d['outstanding']);
     $sheet->getStyle("G{$row}:I{$row}")->getNumberFormat()->setFormatCode('#,##0');
 
     $totalPO += $d['po'];
-    $totalReal += $realisasi_val;
-    $totalOS += $outstanding_val;
-
+    $totalReal += $d['realisasi'];
+    $totalOS += $d['outstanding'];
     $grandTotalPO += $d['po'];
-    $grandTotalReal += $realisasi_val;
-    $grandTotalOS += $outstanding_val;
-
+    $grandTotalReal += $d['realisasi'];
+    $grandTotalOS += $d['outstanding'];
     $totalCustomerPO += $d['po'];
-    $totalCustomerReal += $realisasi_val;
-    $totalCustomerOS += $outstanding_val;
+    $totalCustomerReal += $d['realisasi'];
+    $totalCustomerOS += $d['outstanding'];
 
     $row++;
 }
@@ -495,14 +472,16 @@ if($currentCustomer != ''){
     $row++;
 }
 
-$sheet->getStyle("A{$row}:P{$row}")->applyFromArray($styleTotal);
-$sheet->mergeCells("A{$row}:F{$row}");
-$sheet->setCellValue("A{$row}", "TOTAL ".$currentPlant);
-$sheet->setCellValue("G{$row}",$totalPO);
-$sheet->setCellValue("H{$row}",$totalReal);
-$sheet->setCellValue("I{$row}",$totalOS);
-$sheet->getStyle("G{$row}:I{$row}")->getNumberFormat()->setFormatCode('#,##0');
-$row += 3;
+if ($currentPlant != '') {
+    $sheet->getStyle("A{$row}:P{$row}")->applyFromArray($styleTotal);
+    $sheet->mergeCells("A{$row}:F{$row}");
+    $sheet->setCellValue("A{$row}", "TOTAL ".$currentPlant);
+    $sheet->setCellValue("G{$row}",$totalPO);
+    $sheet->setCellValue("H{$row}",$totalReal);
+    $sheet->setCellValue("I{$row}",$totalOS);
+    $sheet->getStyle("G{$row}:I{$row}")->getNumberFormat()->setFormatCode('#,##0');
+    $row += 3;
+}
 
 $sheet->mergeCells("A{$row}:F".($row+1));
 $sheet->mergeCells("G{$row}:G".($row+1));
@@ -515,14 +494,30 @@ $sheet->setCellValue("H{$row}", $grandTotalReal);
 $sheet->setCellValue("I{$row}", $grandTotalOS);
 $sheet->getStyle("G{$row}:I{$row}")->getNumberFormat()->setFormatCode('#,##0');
 
-$hasAnySheetCreated = false;
+// ============ SHEET PER CUSTOMER ============
+$sheetIndex = 1;
 
-$region_condition = $is_all_region ? "" : "AND  b.kode_region IN ('" . implode("','", array_map(function($r) use ($con){return mysqli_real_escape_string($con,$r);}, $region_array)) . "')";
+$region_condition = $is_all_region ? "" : "AND b.kode_region IN ('" . implode("','", array_map(function($r) use ($con){return mysqli_real_escape_string($con,$r);}, $region_array)) . "')";
 $daerah_condition = $is_all_daerah ? "" : "AND a.daerah IN ('" . implode("','", array_map(function($d) use ($con){return mysqli_real_escape_string($con,$d);}, $daerah_array)) . "')";
+
+// Filter plant untuk sql_cus
+$plant_condition_sql_cus = "";
+if (!$is_all_plant && count($plant_array) > 0) {
+    $plant_esc = array_map(function($p) use ($con) { return mysqli_real_escape_string($con, $p); }, $plant_array);
+    $plant_in = "'" . implode("','", $plant_esc) . "'";
+    $plant_condition_sql_cus = "AND a.id_po_detail IN (
+        SELECT DISTINCT id_po_detail FROM tbl_po_transaksi WHERE plant IN ($plant_in)
+        UNION
+        SELECT DISTINCT id_po_detail FROM tbl_po_realisasi WHERE plant IN ($plant_in)
+    )";
+}
+
 $sql_cus = mysqli_query($con, "SELECT DISTINCT a.id_po_detail, a.user_created, a.nama_customer, a.daerah, b.kode_region 
                 FROM tbl_po_detail a
                 LEFT JOIN tbl_cabang b ON a.daerah = b.kode_cabang 
-                WHERE a.bln_po = '$bulan' AND a.thn_po = '$tahun' $region_condition $daerah_condition $fltr_user_all $fltr_tujuan");
+                WHERE a.bln_po = '$bulan' AND a.thn_po = '$tahun' 
+                $region_condition $daerah_condition $fltr_user_all $fltr_tujuan
+                $plant_condition_sql_cus");
 if (!$sql_cus) {
     ob_clean();
     die("Query customer error: " . mysqli_error($con));
@@ -539,46 +534,27 @@ while ($data_cus = mysqli_fetch_assoc($sql_cus)) {
 
     $candidatePlants = [];
     $candidate_plant_filter = "";
-    if (!$is_all_plant && is_array($plant_array) && count($plant_array) > 0) {
+    if (!$is_all_plant && count($plant_array) > 0) {
         $plant_escaped = array_map(function($p) use ($con) { return mysqli_real_escape_string($con, $p); }, $plant_array);
-        $candidate_conditions = [];
-        foreach ($plant_escaped as $p) {
-            $candidate_conditions[] = "plant = '$p'";
-        }
-        $candidate_plant_filter = "AND (" . implode(" OR ", array_unique($candidate_conditions)) . ")";
+        $plant_in = "'" . implode("','", $plant_escaped) . "'";
+        $candidate_plant_filter = "AND plant IN ($plant_in)";
     }
 
+    // Perbaikan: Hapus $fltr_user_all_2 dari query $qPlants karena tbl_po_transaksi tidak punya user_created
     $qPlants = mysqli_query($con, "SELECT DISTINCT plant 
         FROM tbl_po_transaksi 
-        WHERE id_po_detail = '$kode' $fltr_user_all_2
-        $candidate_plant_filter
+        WHERE id_po_detail = '$kode' $candidate_plant_filter
         UNION
         SELECT DISTINCT plant 
         FROM tbl_po_realisasi 
-        WHERE id_po_detail = '$kode' $fltr_user_all_2        $candidate_plant_filter
+        WHERE id_po_detail = '$kode' $candidate_plant_filter
         ORDER BY plant ASC");
     while ($p = mysqli_fetch_assoc($qPlants)) {
         if (!empty($p['plant'])) {
             $candidatePlants[] = $p['plant'];
         }
     }
-    
-    if ($is_all_plant) {
-        $qPlants = mysqli_query($con, "SELECT DISTINCT plant 
-            FROM tbl_po_transaksi 
-            WHERE id_po_detail = '$kode' $fltr_user_all_2
-            UNION
-            SELECT DISTINCT plant 
-            FROM tbl_po_realisasi 
-            WHERE id_po_detail = '$kode' $fltr_user_all_2
-            ORDER BY plant ASC");
-        while ($p = mysqli_fetch_assoc($qPlants)) {
-            if (!empty($p['plant'])) {
-                $candidatePlants[] = $p['plant'];
-            }
-        }
-    }
-    
+
     $candidatePlants = array_unique($candidatePlants);
     if (empty($candidatePlants)) continue;
 
@@ -590,8 +566,32 @@ while ($data_cus = mysqli_fetch_assoc($sql_cus)) {
         $plant_filter_for_subquery = "AND plant = '$plant_esc'";
         $plant_condition = "a.plant = '$plant_esc'";
 
-        // Sheet per-customer: subquery PO & REALISASI sudah GROUP BY kwalitas
-        // dan JOIN sudah menyertakan a.kwalitas = b.kwalitas -> sudah benar.
+        // Subquery stok mengikuti logic po_transaksi_data.php (menampilkan semua plant dengan prefix P1, P2, dst)
+        $stok_subquery_customer = $stok_subquery;
+
+        // Perbaikan: Filter outstanding per customer memakai "AND" (bukan "HAVING"),
+        // karena subquery ini tidak memakai GROUP BY sehingga HAVING menyebabkan
+        // error "Unknown column ... in having clause" dan sheet customer tidak terbentuk.
+        // Posisi filter ini berada tepat setelah "WHERE a.plant_group = '...'".
+        $fltr_os_percustomer = "";
+        if ($filter === "less0") {
+            $fltr_os_percustomer = "AND (IFNULL(a.jml_po, 0) - IFNULL(b.total, 0)) < 0";
+        } elseif ($filter === "more0") {
+            $fltr_os_percustomer = "AND (IFNULL(a.jml_po, 0) - IFNULL(b.total, 0)) > 0";
+        } elseif ($filter === "more00") {
+            $fltr_os_percustomer = "AND (IFNULL(a.jml_po, 0) - IFNULL(b.total, 0)) >= 0";
+        } elseif ($filter === "less100") {
+            $fltr_os_percustomer = "AND (IFNULL(a.jml_po, 0) - IFNULL(b.total, 0)) <= 100";
+        } elseif ($filter === "more95") {
+            $fltr_os_percustomer = "AND (IFNULL(a.jml_po, 0) - IFNULL(b.total, 0)) > 95";
+        } elseif ($filter === "more40") {
+            $fltr_os_percustomer = "AND (IFNULL(a.jml_po, 0) - IFNULL(b.total, 0)) >= 40";
+        } elseif ($filter === "more100") {
+            $fltr_os_percustomer = "AND (IFNULL(a.jml_po, 0) - IFNULL(b.total, 0)) > 100";
+        } elseif ($filter === "equal0") {
+            $fltr_os_percustomer = "AND (IFNULL(a.jml_po, 0) - IFNULL(b.total, 0)) = 0";
+        }
+
         $detailQuery = "
             SELECT 
                 v.plant, 
@@ -603,6 +603,7 @@ while ($data_cus = mysqli_fetch_assoc($sql_cus)) {
                 v.no_po_list, 
                 v.jml_po, 
                 v.total, 
+                v.outstanding,
                 s.available,
                 s.tgl_info,
                 v.tgl_realisasi_list,
@@ -622,6 +623,7 @@ while ($data_cus = mysqli_fetch_assoc($sql_cus)) {
                     a.tgl_po,
                     IFNULL(a.jml_po, 0) AS jml_po, 
                     IFNULL(b.total, 0) AS total, 
+                    IFNULL(a.jml_po, 0) - IFNULL(b.total, 0) AS outstanding,
                     b.tgl_realisasi_list,
                     b.nmr_sj_list,
                     a.status_barang,
@@ -643,6 +645,7 @@ while ($data_cus = mysqli_fetch_assoc($sql_cus)) {
                     FROM tbl_po_transaksi a 
                     LEFT JOIN tbl_po_transaksi_detail b 
                         ON a.id_po_transaksi = b.id_po_transaksi
+                        AND (b.no_po IS NULL OR b.no_po <> 'BY REALISASI')
                     WHERE 
                         a.id_po_detail = '$kode' 
                         $fltr_user_all
@@ -660,6 +663,7 @@ while ($data_cus = mysqli_fetch_assoc($sql_cus)) {
                     -- REALISASI
                     SELECT 
                         plant AS plant_group, 
+                        ukuran, 
                         motif, 
                         warna, 
                         kwalitas,
@@ -671,21 +675,23 @@ while ($data_cus = mysqli_fetch_assoc($sql_cus)) {
                     FROM (
                         SELECT plant, ukuran, motif, warna, 'Exp' AS kwalitas, exp AS qty, tgl_realisasi, nmr_sj
                         FROM tbl_po_realisasi
-                        WHERE exp != 0 AND id_po_detail = '$kode' $fltr_user_all_2 $plant_filter_for_subquery
+                        WHERE exp != 0 AND id_po_detail = '$kode' $plant_filter_for_subquery
                         UNION ALL
                         SELECT plant, ukuran, motif, warna, 'Eco' AS kwalitas, eco AS qty, tgl_realisasi, nmr_sj
                         FROM tbl_po_realisasi
-                        WHERE eco != 0 AND id_po_detail = '$kode' $fltr_user_all_2 $plant_filter_for_subquery
+                        WHERE eco != 0 AND id_po_detail = '$kode' $plant_filter_for_subquery
                     ) x
-                    GROUP BY plant_group, motif, warna, kwalitas
+                    GROUP BY plant_group, ukuran, motif, warna, kwalitas
                 ) b 
                 ON a.plant_group = b.plant_group 
+                    AND a.ukuran = b.ukuran 
                     AND a.motif = b.motif 
                     AND a.warna = b.warna 
                     AND a.kwalitas = b.kwalitas
-                WHERE a.plant_group = '$plant'
+                WHERE a.plant_group = '$plant_esc'
+                $fltr_os_percustomer
             ) v
-            LEFT JOIN ($stok_subquery) s 
+            LEFT JOIN ($stok_subquery_customer) s 
                 ON v.motif = s.motif 
                 AND v.warna = s.warna 
                 AND v.ukuran = s.ukuran 
@@ -701,45 +707,29 @@ while ($data_cus = mysqli_fetch_assoc($sql_cus)) {
         }
         
         if (mysqli_num_rows($resDetail) > 0) {
+            $hasAnyData = true;
             $rows = [];
             $total_po = 0; $total_real = 0; $total_out = 0;
             while ($row = mysqli_fetch_assoc($resDetail)) {
-                $real_val = ($row['total'] > $row['jml_po']) ? $row['jml_po'] : $row['total'];
-                $out_val = max(0, $row['jml_po'] - $row['total']);
-
-                if (!passesOutstandingFilter($out_val, $filter)) {
-                    continue;
-                }
-
-                $row['total'] = $real_val;
-                $row['outstanding'] = $out_val;
-
                 $rows[] = $row;
                 $total_po += $row['jml_po'];
-                $total_real += $real_val;
-                $total_out += $out_val;
+                $total_real += $row['total'];
+                // Perbaikan: pada filter "< 0", outstanding negatif ikut dijumlahkan apa adanya
+                $total_out += $tampil_negatif ? $row['outstanding'] : max(0, $row['outstanding']);
             }
-
-            if (!empty($rows)) {
-                $hasAnyData = true;
-                $plantSections[] = array(
-                    'plant' => $plant,
-                    'rows' => $rows,
-                    'totals' => array('alokasi' => $total_po, 'realisasi' => $total_real, 'outstanding' => $total_out)
-                );
-            }
+            $plantSections[] = array(
+                'plant' => $plant,
+                'rows' => $rows,
+                'totals' => array('alokasi' => $total_po, 'realisasi' => $total_real, 'outstanding' => $total_out)
+            );
         }
     }
 
     if (!$hasAnyData) continue;
 
-    $objWorkSheet = null;
     try {
-        $objWorkSheet = $objPHPExcel->createSheet();
-        $sheetTitle = sanitizeSheetTitle($nama_customer.' - '.$daerah);
-        $objWorkSheet->setTitle($sheetTitle);
-
-        $objPHPExcel->setActiveSheetIndex($objPHPExcel->getIndex($objWorkSheet));
+        $objWorkSheet = $objPHPExcel->createSheet($sheetIndex);
+        $objPHPExcel->setActiveSheetIndex($sheetIndex);
         $sheet = $objPHPExcel->getActiveSheet();
         $sheet->setShowGridlines(false);
 
@@ -818,7 +808,8 @@ while ($data_cus = mysqli_fetch_assoc($sql_cus)) {
                       ->setCellValue('E'.$baris_data, $row2['kwalitas'])
                       ->setCellValue('F'.$baris_data, $row2['jml_po'])
                       ->setCellValue('G'.$baris_data, $row2['total'])
-                      ->setCellValue('H'.$baris_data, $row2['outstanding'])
+                      // Perbaikan: pada filter "< 0", tampilkan nilai outstanding negatif apa adanya
+                      ->setCellValue('H'.$baris_data, $tampil_negatif ? $row2['outstanding'] : max(0, $row2['outstanding']))
                       ->setCellValue('I'.$baris_data, $row2['tgl_po'])
                       ->setCellValue('J'.$baris_data, isset($row2['no_po_list']) ? $row2['no_po_list'] : '')
                       ->setCellValue('K'.$baris_data, isset($row2['keterangan']) ? $row2['keterangan'] : '')
@@ -828,6 +819,7 @@ while ($data_cus = mysqli_fetch_assoc($sql_cus)) {
                       ->setCellValue('O'.$baris_data, isset($row2['nmr_sj_list']) ? $row2['nmr_sj_list'] : '')
                       ->setCellValue('P'.$baris_data, isset($row2['status_barang']) ? $row2['status_barang'] : 'Ready')
                       ->setCellValue('Q'.$baris_data, isset($row2['keterangan_status']) ? $row2['keterangan_status'] : '');
+                tandaiMinusMerah($sheet, 'H'.$baris_data, $row2['outstanding']);
                 $baris_data++;
             }
 
@@ -845,6 +837,7 @@ while ($data_cus = mysqli_fetch_assoc($sql_cus)) {
                   ->setCellValue('O'.$baris_data, '')
                   ->setCellValue('P'.$baris_data, '')
                   ->setCellValue('Q'.$baris_data, '');
+            tandaiMinusMerah($sheet, 'H'.$baris_data, $totals['outstanding'], true);
             $baris_data++;
 
             $judul1 = $baris_data + 1;
@@ -854,24 +847,26 @@ while ($data_cus = mysqli_fetch_assoc($sql_cus)) {
             $baris_data = $baris_header + 1;
         }
 
-        $hasAnySheetCreated = true;
+        $sheetTitle = sanitizeSheetTitle($nama_customer.' - '.$daerah);
+        $objWorkSheet->setTitle($sheetTitle);
+        $sheetIndex++;
     } catch (Exception $e) {
         error_log("Error creating sheet for $kode: " . $e->getMessage());
-        if ($objWorkSheet !== null) {
-            try {
-                $idx = $objPHPExcel->getIndex($objWorkSheet);
-                $objPHPExcel->removeSheetByIndex($idx);
-            } catch (Exception $e2) {
-            }
-        }
         continue;
     }
 }
 
-if (!$hasAnySheetCreated) {
-    ob_clean();
-    echo "Tidak ada data untuk kriteria yang dipilih.";
-    exit;
+if ($sheetIndex <= 0) {
+    $objPHPExcel->setActiveSheetIndex(0);
+    $sheet = $objPHPExcel->getActiveSheet();
+
+    $sheet->setCellValue('A9', 'DATA TIDAK DITEMUKAN');
+
+    $sheet->mergeCells('A9:J9');
+    $sheet->getStyle('A9')->getFont()->setBold(true);
+    $sheet->getStyle('A9')->getAlignment()->setHorizontal(PHPExcel_Style_Alignment::HORIZONTAL_CENTER);
+
+    $sheet->getStyle('A9')->applyFromArray($styleTitleAll);
 }
 
 while (ob_get_level()) ob_end_clean();

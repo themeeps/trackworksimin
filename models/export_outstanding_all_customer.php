@@ -246,14 +246,30 @@ if($noRegion){
 }
 
 // ============================================================
-// 4. AMBIL DATA UTAMA
-// PERBAIKAN: kwalitas dimasukkan ke GROUP BY subquery po,
-//            dan ditambahkan di SELECT + GROUP BY subquery realisasi,
-//            serta di-join-kan ke realisasi (ON clause).
+// 4. AMBIL DATA UTAMA (DIPERBAIKI)
 // ============================================================
-$qData = mysqli_query($con, 
-"SELECT po.tujuan, po.plant, po.nama_region, po.nama_cabang, po.nama_customer, po.ukuran, po.motif, po.warna, po.kwalitas, po.po, IFNULL(realisasi.realisasi,0) AS realisasi, po.po - IFNULL(realisasi.realisasi,0) AS outstanding FROM (
-    SELECT a.`id_po_detail`, a.`tujuan`, b.`plant`, d.`nama_region`, c.`nama_cabang`, a.`nama_customer`, b.`ukuran`, b.`motif`, b.`warna`, e.kwalitas, SUM(b.`jml_po`) AS po
+// PERUBAHAN KUNCI:
+// - Subquery PO: e.kwalitas masuk GROUP BY (sebelumnya tidak!)
+// - Subquery REALISASI: exp & eco di-UNION ALL jadi literal kwalitas
+//   ('Exp'/'Eco'), TIDAK pakai e2.kwalitas dari tbl_po_transaksi
+// - Join: id_po_detail + plant + ukuran + motif + warna + kwalitas
+// - $whereSQLTreeExtra TIDAK dipakai di subquery realisasi karena
+//   alias 'b' tidak ada di sana (filter plant/ukuran/motif sudah
+//   diterapkan di subquery PO, jadi realisasi otomatis terfilter)
+// ============================================================
+$sqlData = "
+SELECT 
+    po.tujuan, po.plant, po.nama_region, po.nama_cabang, po.nama_customer,
+    po.ukuran, po.motif, po.warna, po.kwalitas, po.po,
+    IFNULL(realisasi.realisasi,0) AS realisasi,
+    po.po - IFNULL(realisasi.realisasi,0) AS outstanding
+FROM (
+    -- ==================== SUBQUERY PO ====================
+    SELECT 
+        a.`id_po_detail`, a.`tujuan`, b.`plant`, d.`nama_region`,
+        c.`nama_cabang`, a.`nama_customer`,
+        b.`ukuran`, b.`motif`, b.`warna`, e.`kwalitas`,
+        SUM(b.`jml_po`) AS po
     FROM `tbl_po_detail` a
     JOIN tbl_po_transaksi_detail b ON a.`id_po_detail` = b.`id_po_detail`
     JOIN tbl_cabang c ON a.`daerah` = c.`kode_cabang`
@@ -261,32 +277,55 @@ $qData = mysqli_query($con,
     JOIN tbl_po_transaksi e ON b.id_po_transaksi = e.id_po_transaksi
     WHERE a.bln_po = '$bulan' AND a.thn_po = '$tahun'
     $whereSQLTreeExtra
-    GROUP BY a.`id_po_detail`, a.`tujuan`, b.`plant`, d.`nama_region`, c.`nama_cabang`, a.`nama_customer`, b.`ukuran`, b.`motif`, b.`warna`, e.`kwalitas`
-    ORDER BY a.`tujuan`, b.`plant`, d.`nama_region`, c.`nama_cabang`, a.`nama_customer`, b.`motif` ASC
-) po LEFT JOIN (
-    SELECT a.`id_po_detail`, a.`tujuan`, b.`plant`, d.`nama_region`, c.`nama_cabang`, a.`nama_customer`, b.`ukuran`, b.`motif`, b.`warna`, e.`kwalitas`, SUM(b.`total`) AS realisasi
-    FROM `tbl_po_detail` a
-    JOIN tbl_po_realisasi b ON a.`id_po_detail` = b.`id_po_detail`
-    JOIN tbl_cabang c ON a.`daerah` = c.`kode_cabang`
-    JOIN tbl_region d ON c.`kode_region` = d.`kode_region`
-    JOIN tbl_po_transaksi e ON b.id_po_transaksi = e.id_po_transaksi
-    WHERE a.bln_po = '$bulan' AND a.thn_po = '$tahun'
-    $whereSQLTreeExtra
-    GROUP BY a.`id_po_detail`, a.`tujuan`, b.`plant`, d.`nama_region`, c.`nama_cabang`, a.`nama_customer`, b.`ukuran`, b.`motif`, b.`warna`, e.`kwalitas`
-    ORDER BY a.`tujuan`, b.`plant`, d.`nama_region`, c.`nama_cabang`, a.`nama_customer`, b.`motif` ASC
-) realisasi ON  po.id_po_detail = realisasi.id_po_detail
-AND po.tujuan = realisasi.tujuan
-AND po.plant = realisasi.plant
-AND po.nama_region = realisasi.nama_region
-AND po.nama_cabang = realisasi.nama_cabang
-AND po.nama_customer = realisasi.nama_customer
-AND po.ukuran = realisasi.ukuran
-AND po.motif = realisasi.motif
-AND po.warna = realisasi.warna
-AND po.kwalitas = realisasi.kwalitas
+    GROUP BY 
+        a.`id_po_detail`, a.`tujuan`, b.`plant`, d.`nama_region`,
+        c.`nama_cabang`, a.`nama_customer`,
+        b.`ukuran`, b.`motif`, b.`warna`, e.`kwalitas`
+) po 
+LEFT JOIN (
+    -- ==================== SUBQUERY REALISASI ====================
+    -- exp & eco di-UNION ALL, kwalitas jadi literal 'Exp'/'Eco'
+    SELECT 
+        a2.`id_po_detail`,
+        b2.`plant`,
+        b2.`ukuran`,
+        b2.`motif`,
+        b2.`warna`,
+        b2.`kwalitas`,
+        SUM(b2.`qty`) AS realisasi
+    FROM `tbl_po_detail` a2
+    JOIN (
+        SELECT id_po_detail, plant, ukuran, motif, warna,
+               'Exp' AS kwalitas, exp AS qty
+        FROM tbl_po_realisasi 
+        WHERE exp != 0
+        UNION ALL
+        SELECT id_po_detail, plant, ukuran, motif, warna,
+               'Eco' AS kwalitas, eco AS qty
+        FROM tbl_po_realisasi 
+        WHERE eco != 0
+    ) b2 ON a2.`id_po_detail` = b2.`id_po_detail`
+    WHERE a2.bln_po = '$bulan' AND a2.thn_po = '$tahun'
+    GROUP BY 
+        a2.`id_po_detail`, b2.`plant`, b2.`ukuran`,
+        b2.`motif`, b2.`warna`, b2.`kwalitas`
+) realisasi 
+    ON  po.id_po_detail = realisasi.id_po_detail
+    AND po.plant        = realisasi.plant
+    AND po.ukuran       = realisasi.ukuran
+    AND po.motif        = realisasi.motif
+    AND po.warna        = realisasi.warna
+    AND po.kwalitas     = realisasi.kwalitas
 $fltr_os
-ORDER BY po.nama_region, po.nama_cabang, po.tujuan, po.nama_customer, po.plant, po.motif ASC, po.kwalitas ASC"
-);
+ORDER BY po.nama_region, po.nama_cabang, po.tujuan, po.nama_customer, po.plant, po.motif ASC, po.kwalitas ASC
+";
+
+$qData = mysqli_query($con, $sqlData);
+
+// Cek error query (sementara untuk debug - bisa dihapus setelah beres)
+if (!$qData) {
+    die("Query error: " . mysqli_error($con) . "<br><br>SQL:<br>" . nl2br(htmlspecialchars($sqlData)));
+}
 
 /* Kelompokkan data per region */
 $dataByRegion = array();
@@ -1388,6 +1427,15 @@ for ($i = 0; $i < $objPHPExcel->getSheetCount(); $i++) {
                 $sheet->getStyleByColumnAndRow($col, $row)
                       ->getNumberFormat()
                       ->setFormatCode('#,##0');
+
+                // Tandai merah untuk angka minus (data, subtotal, maupun grand total)
+                if ((float)$cell->getValue() < 0) {
+                    $sheet->getStyleByColumnAndRow($col, $row)
+                          ->getFont()
+                          ->setBold(true)
+                          ->getColor()
+                          ->setRGB('FF0000');
+                }
             }
 
         }

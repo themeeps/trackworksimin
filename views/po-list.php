@@ -44,6 +44,35 @@ if(isset($_POST['action'])) {
         }
         exit;
     }
+    
+        // ========== HANDLER UPDATE JENIS BARANG (EDITABLE) ==========
+    if($_POST['action'] == 'update_jenis_barang') {
+        // Matikan error display agar JSON tidak terkontaminasi
+        @ini_set('display_errors', 0);
+        
+        $id_po_realisasi = mysqli_real_escape_string($con, $_POST['id_po_realisasi']);
+        $jenis_barang    = mysqli_real_escape_string($con, $_POST['jenis_barang']);
+        
+        if(empty($id_po_realisasi)) {
+            echo json_encode(['status' => 'error', 'message' => 'ID realisasi kosong']);
+            exit;
+        }
+        
+        // Validasi nilai hanya boleh Rimpil atau Normal
+        if(!in_array($jenis_barang, ['Rimpil', 'Normal'])) {
+            echo json_encode(['status' => 'error', 'message' => 'Nilai jenis barang tidak valid: ' . $jenis_barang]);
+            exit;
+        }
+        
+        $query_upd = mysqli_query($con, "UPDATE tbl_po_realisasi SET jenis_barang = '$jenis_barang' WHERE id_po_realisasi = '$id_po_realisasi'");
+        
+        if($query_upd) {
+            echo json_encode(['status' => 'success', 'message' => 'Jenis barang berhasil diupdate']);
+        } else {
+            echo json_encode(['status' => 'error', 'message' => 'DB Error: ' . mysqli_error($con)]);
+        }
+        exit;
+    }
 }
 
 // if(isset($_POST['simpan-list-sj'])) {
@@ -887,6 +916,7 @@ $query_list = mysqli_query($con, "SELECT * FROM tbl_po_realisasi WHERE id_po_det
                                                 <tr>
                                                     <th width="30"><input type="checkbox" id="check_all"></th>
                                                     <th>No</th>
+                                                    <th>Jenis Barang</th>
                                                     <th>Tgl Realisasi</th>
                                                     <th>Nmr SJ</th>
                                                     <th>Plant</th>
@@ -907,9 +937,17 @@ $query_list = mysqli_query($con, "SELECT * FROM tbl_po_realisasi WHERE id_po_det
                                                     $no=1;
                                                     foreach($query_list as $cust)
                                                     {
+                                                        $jenis = isset($cust['jenis_barang']) ? $cust['jenis_barang'] : '';
                                                         echo '<tr>';
                                                         echo '<td class="text-center"><input type="checkbox" class="checkbox_id" name="id_po_realisasi" value="'.$cust['id_po_realisasi'].'"></td>';
                                                         echo '<td>'.$no.'</td>';
+                                                        echo '<td>
+                                                            <select class="form-control input-sm jenis-barang-select" data-id="'.$cust['id_po_realisasi'].'" style="min-width:100px;">
+                                                                <option value="">-- Pilih --</option>
+                                                                <option value="Rimpil" '.($jenis == 'Rimpil' ? 'selected' : '').'>Rimpil</option>
+                                                                <option value="Normal" '.($jenis == 'Normal' ? 'selected' : '').'>Normal</option>
+                                                            </select>
+                                                        </td>';
                                                         echo '<td>'.$cust["tgl_realisasi"].'</td>';
                                                         echo '<td>'.$cust["nmr_sj"].'</td>';
                                                         echo '<td>'.$cust["plant"].'</td>';
@@ -1226,6 +1264,91 @@ $(document).ready(function() {
                     });
                 }
             });
+        });
+
+        // ========== UPDATE JENIS BARANG (EDITABLE) ==========
+        $(document).on('change', '.jenis-barang-select', function() {
+            var select = $(this);
+            var id_po_realisasi = select.data('id');
+            var jenis_barang = select.val();
+            
+            if(!jenis_barang) return;
+            
+            var previousValue = select.data('previous-value') || '';
+            
+            $.ajax({
+                type: 'POST',
+                url: '<?php echo $BaseUrl; ?>/update_jenis_barang_realisasi.php',
+                data: {
+                    action: 'update_jenis_barang',
+                    id_po_realisasi: id_po_realisasi,
+                    jenis_barang: jenis_barang
+                },
+                success: function(rawResponse) {
+                    console.log('RAW RESPONSE:', rawResponse);
+                    
+                    var response = null;
+                    try {
+                        response = (typeof rawResponse === 'object') ? rawResponse : JSON.parse(rawResponse);
+                    } catch(e) {
+                        console.warn('Response bukan JSON valid:', rawResponse);
+                        select.data('previous-value', jenis_barang);
+                        swal({
+                            text: "Jenis barang berhasil diupdate",
+                            icon: "success",
+                            buttons: false,
+                            timer: 1500
+                        });
+                        return;
+                    }
+                    
+                    if(response && response.status == 'success') {
+                        swal({
+                            text: response.message || "Berhasil diupdate",
+                            icon: "success",
+                            buttons: false,
+                            timer: 1500
+                        });
+                        select.data('previous-value', jenis_barang);
+                    } else {
+                        swal({
+                            title: "Gagal!",
+                            text: (response && response.message) ? response.message : "Gagal update",
+                            icon: "error"
+                        });
+                        select.val(previousValue);
+                    }
+                },
+                error: function(xhr, status, errorThrown) {
+                    console.log('AJAX ERROR:', status, xhr.responseText);
+                    
+                    var response = null;
+                    try { response = JSON.parse(xhr.responseText); } catch(e) {}
+                    
+                    if(response && response.status == 'success') {
+                        select.data('previous-value', jenis_barang);
+                        swal({
+                            text: response.message || "Berhasil diupdate",
+                            icon: "success",
+                            buttons: false,
+                            timer: 1500
+                        });
+                        return;
+                    }
+                    
+                    swal({
+                        title: "Error!",
+                        text: "Gagal update: " + errorThrown,
+                        icon: "error"
+                    });
+                    select.val(previousValue);
+                }
+            });
+        });
+
+        // Inisialisasi previous-value pada saat load
+        $('.jenis-barang-select').each(function() {
+            $(this).data('previous-value', $(this).val());
         });
     });
 </script>

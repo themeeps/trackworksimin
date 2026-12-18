@@ -31,7 +31,7 @@ if (isset($_POST['bln']) && isset($_POST['thn'])) {
     // Generate points
     $point = mysqli_query($con, "SELECT * FROM tbl_motif_point WHERE bln = '$bln' AND thn = '$thn'");
     while ($data_point = mysqli_fetch_array($point)) {
-        $generated_points = mysqli_query($con, "UPDATE tbl_po_realisasi SET point = '$data_point[point]', total_point = total * $data_point[point], status_point = 'checked' WHERE motif = '$data_point[motif]' AND warna = '$data_point[warna]' AND  MONTH(tgl_realisasi) = '$bln' AND YEAR(tgl_realisasi) = '$thn' AND status_point = 'unchecked'");
+        $generated_points = mysqli_query($con, "UPDATE tbl_po_realisasi SET point = '$data_point[point]', total_point = total * $data_point[point], status_point = 'checked' WHERE motif = '$data_point[motif]' AND warna = '$data_point[warna]' AND  MONTH(tgl_realisasi) = '$bln' AND YEAR(tgl_realisasi) = '$thn' AND status_point = 'unchecked' AND jenis_barang NOT IN('Rimpil')");
     }
      
     // Execute the query
