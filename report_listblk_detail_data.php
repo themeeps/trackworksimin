@@ -226,7 +226,7 @@ ORDER BY a.id_customer");
                 "bln_11_child"=>$row2['bln_11'],
                 "bln_12_child"=>$row2['bln_12'],
                 "total_child"=>$total_child,
-                "total_avg_child"=>$total_child/$data_bln['bln_poid'],
+                "total_avg_child"=>(!empty($data_bln['bln_poid']) ? $total_child/$data_bln['bln_poid'] : 0),
                 "id_child"=>$row2['id_po_detail']
             );
             $datach[] = $data_child;
@@ -251,7 +251,7 @@ ORDER BY a.id_customer");
             "bln_11"=>$row['bln_11'],
             "bln_12"=>$row['bln_12'],
             "tot_bln"=>$total,
-            "tot_real"=>$total/$data_bln['bln_poid'],
+            "tot_real"=>(!empty($data_bln['bln_poid']) ? $total/$data_bln['bln_poid'] : 0),
             "id"=>$row['id_po_detail'],
             "childed" => $datach,
         );

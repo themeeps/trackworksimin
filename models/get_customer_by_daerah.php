@@ -11,6 +11,11 @@ if (is_string($daerahArray)) {
     $daerahArray = json_decode($daerahArray, true);
 }
 
+// Pastikan tetap array (json_decode bisa kembalikan null bila input kosong/invalid)
+if (!is_array($daerahArray)) {
+    $daerahArray = array();
+}
+
 $daerahArray = array_filter($daerahArray, function ($v) {
     return $v !== '' && $v !== null && $v !== 'all';
 });

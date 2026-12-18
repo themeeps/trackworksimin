@@ -4,6 +4,10 @@ require_once "../config.php";
 header('Content-Type: application/json');
 
 $regionArray = isset($_POST['region']) ? json_decode($_POST['region'], true) : array();
+// Pastikan tetap array (json_decode bisa kembalikan null bila input kosong/invalid)
+if (!is_array($regionArray)) {
+    $regionArray = array();
+}
 $regionArray = array_filter($regionArray, function ($v) {
     return $v !== '' && $v !== null && $v !== 'all';
 });
