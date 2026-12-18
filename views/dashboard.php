@@ -290,8 +290,9 @@ while ($row = mysqli_fetch_assoc($topCustomerResult)) {
                 if (count($topCustomers) > 0):
                     $maxPO = $topCustomers[0]['total_po']; // untuk progress bar
                     $rank = 1;
-                    foreach ($topCustomers as $customer): 
-                        $progress = ($customer['total_po'] / $maxPO) * 100;
+                    foreach ($topCustomers as $customer):
+                        // guard pembagian nol (PHP 8: DivisionByZeroError bila $maxPO = 0/null)
+                        $progress = ($maxPO > 0) ? ($customer['total_po'] / $maxPO) * 100 : 0;
                 ?>
                     <tr>
                         <td style="text-align:center; font-weight:bold;"><?= $rank++ ?></td>

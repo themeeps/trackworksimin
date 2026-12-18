@@ -352,7 +352,9 @@ class database
 		$del    = mysqli_query($con,"DELETE FROM tbl_permission WHERE id_user = '$kode'");
 		$del    = mysqli_query($con,"DELETE FROM tbl_plant_akses WHERE id_user = '$kode'");
 
-		for ($i=0; $i < COUNT($menu); $i++) { 
+		$menu = is_array($menu) ? $menu : array(); // guard PHP 8: count(null) = TypeError (fatal)
+		$add = false; // default bila tidak ada menu dipilih
+		for ($i=0; $i < count($menu); $i++) {
 				
 			//inject ke tbl_mahasiswa
 			$add    = mysqli_query($con,"INSERT INTO tbl_permission (id_menu,id_user) VALUES ('$menu[$i]','$kode')");
